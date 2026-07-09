@@ -1,4 +1,4 @@
-"""Tests for the scanner engine (mocked camera, temp resource manager)."""
+"""Tests for the scanner engine and its worker loop (mocked camera)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from hostile_scanner.scanner import engine as engine_mod
-from hostile_scanner.scanner.engine import ScannerEngine
+from hostile_scanner.scanner.engine import ScannerEngine, _ScanLoop
 from hostile_scanner.scanner.resources import ResourceManager
 
 
@@ -15,9 +15,12 @@ class FakeSettings:
 
 
 class FakeCamera:
+    instances: list["FakeCamera"] = []
+
     def __init__(self, monitor_index: int = 1) -> None:
         self.monitor_index = monitor_index
         self.captures = 0
+        FakeCamera.instances.append(self)
 
     def capture(self) -> np.ndarray:
         self.captures += 1
@@ -31,6 +34,7 @@ def manager(tmp_path) -> ResourceManager:
 
 @pytest.fixture
 def fake_camera(monkeypatch):
+    FakeCamera.instances = []
     monkeypatch.setattr(engine_mod, "Camera", FakeCamera)
     return FakeCamera
 
@@ -46,19 +50,34 @@ def make_engine(manager: ResourceManager) -> ScannerEngine:
     return ScannerEngine(FakeSettings(), manager=manager)
 
 
-def test_start_with_resources_runs(qapp, manager, fake_camera):
+def make_loop(eng: ScannerEngine, fps: float = 4.0) -> _ScanLoop:
+    return _ScanLoop(
+        settings=eng._settings,
+        detector=eng._detector,
+        reader=eng._reader,
+        tracker=eng._tracker,
+        analyzer=eng._analyzer,
+        display=eng._display,
+        fps=fps,
+    )
+
+
+def test_start_runs_worker_and_stop_joins(qapp, manager, fake_camera):
     _install_models(manager, "scanner", "digit_reader")
     eng = make_engine(manager)
     events: list[bool] = []
     eng.running_changed.connect(events.append)
 
     eng.start()
-
     assert eng.is_running()
-    assert events == [True]
-    assert isinstance(eng._camera, FakeCamera)
-    assert eng._camera.monitor_index == 1
-    assert eng._timer.isActive()
+    assert eng._loop is not None and eng._loop.isRunning()
+
+    eng.stop()
+    assert not eng.is_running()
+    assert eng._loop is None
+    assert events == [True, False]
+    # The worker (now joined) created a camera for the configured monitor.
+    assert fake_camera.instances and fake_camera.instances[0].monitor_index == 1
 
 
 def test_start_missing_resources_fails(qapp, manager, fake_camera):
@@ -71,7 +90,7 @@ def test_start_missing_resources_fails(qapp, manager, fake_camera):
     eng.start()
 
     assert not eng.is_running()
-    assert eng._camera is None
+    assert eng._loop is None
     assert fails and "Scanner model" in fails[0]
     assert runs == [False]
 
@@ -89,57 +108,35 @@ def test_simulate_load_failure(qapp, manager, fake_camera):
     assert "Simulated" in fails[0]
 
 
-def test_stop_releases_camera(qapp, manager, fake_camera):
-    _install_models(manager, "scanner", "digit_reader")
+def test_process_frame_runs_pipeline(qapp, manager):
     eng = make_engine(manager)
-    eng.start()
-    events: list[bool] = []
-    eng.running_changed.connect(events.append)
+    loop = make_loop(eng)
+    camera = FakeCamera()
 
-    eng.stop()
-
-    assert not eng.is_running()
-    assert eng._camera is None
-    assert not eng._timer.isActive()
-    assert events == [False]
-
-
-def test_tick_runs_pipeline(qapp, manager, fake_camera):
-    _install_models(manager, "scanner", "digit_reader")
-    eng = make_engine(manager)
-    eng.start()
-    camera = eng._camera
-
-    eng._tick()
-    eng._tick()
+    loop._process_frame(camera)
+    loop._process_frame(camera)
 
     assert camera.captures == 2
-    assert eng._frame_count == 2
-
-
-def test_tick_is_noop_when_not_running(qapp, manager, fake_camera):
-    eng = make_engine(manager)
-    eng._tick()
-    assert eng._frame_count == 0
+    assert loop.frame_count == 2
 
 
 def test_set_fps_applies_live(qapp, manager, fake_camera):
     _install_models(manager, "scanner", "digit_reader")
     eng = make_engine(manager)
     eng.start()
-    assert eng._timer.interval() == 250  # default 4 fps
 
     eng.set_fps(10)
 
     assert eng._fps == 10
-    assert eng._timer.interval() == 100
+    assert eng._loop is not None and eng._loop._fps == 10
+    eng.stop()
 
 
-def test_set_fps_while_stopped_does_not_start_timer(qapp, manager, fake_camera):
+def test_set_fps_while_stopped(qapp, manager):
     eng = make_engine(manager)
     eng.set_fps(20)
     assert eng._fps == 20
-    assert not eng._timer.isActive()
+    assert eng._loop is None
 
 
 def test_start_and_stop_are_idempotent(qapp, manager, fake_camera):
