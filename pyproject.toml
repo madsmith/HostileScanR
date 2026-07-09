@@ -1,0 +1,50 @@
+[project]
+name = "HostileScanR"
+version = "0.1.0"
+description = "Star Citizen active scanner — GUI companion"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { file = "LICENSE" }
+authors = [
+    { name = "Martin Smith", email = "msmith@bitmonster.org" },
+]
+keywords = ["star-citizen", "scanner", "gaming", "companion"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: End Users/Desktop",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Games/Entertainment",
+]
+dependencies = [
+    "pyside6>=6.10.0",
+    "mss>=10.1.0",
+    "numpy>=2.1.0",
+]
+
+[project.scripts]
+hostile-scanner = "hostile_scanner.client.main:main"
+
+[project.urls]
+Homepage = "https://github.com/madsmith/HostileScanR"
+Repository = "https://github.com/madsmith/HostileScanR"
+Issues = "https://github.com/madsmith/HostileScanR/issues"
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-dir]
+"" = "src"
+
+[tool.uv]
+environments = ["sys_platform == 'win32'"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4.1",
+    "jsonschema>=4.0",
+]

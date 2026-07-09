@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hostiletarget.bitforged.com/models/manifest.schema.json",
+  "title": "HostileScanR model manifest",
+  "description": "Manifest describing downloadable model artifacts and their versions.",
+  "type": "object",
+  "required": ["manifest_version", "generated_at", "base_url", "models"],
+  "additionalProperties": false,
+  "properties": {
+    "manifest_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Schema/format version of this manifest."
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp the manifest was last generated (ISO 8601)."
+    },
+    "base_url": {
+      "type": "string",
+      "format": "uri",
+      "description": "Base URL each model version's 'path' is resolved against."
+    },
+    "models": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Model types keyed by id (e.g. 'scanner', 'digit_reader').",
+      "additionalProperties": { "$ref": "#/$defs/modelType" }
+    }
+  },
+  "$defs": {
+    "modelType": {
+      "type": "object",
+      "required": ["current", "versions"],
+      "additionalProperties": false,
+      "properties": {
+        "current": {
+          "type": "string",
+          "description": "The version string clients should install by default; must match one entry in 'versions'."
+        },
+        "versions": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Release history, newest first by convention.",
+          "items": { "$ref": "#/$defs/modelVersion" }
+        }
+      }
+    },
+    "modelVersion": {
+      "type": "object",
+      "required": [
+        "version",
+        "path",
+        "sha512",
+        "size_bytes",
+        "format",
+        "min_app_version",
+        "released_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "string",
+          "description": "Human-facing version string, e.g. '1.0.0'."
+        },
+        "path": {
+          "type": "string",
+          "description": "Artifact path relative to base_url: <type>/<version>/<sha512>/<name>."
+        },
+        "sha512": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{128}$",
+          "description": "Lowercase hex SHA-512 of the artifact at 'path'."
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Size of the artifact in bytes."
+        },
+        "format": {
+          "type": "string",
+          "description": "Model format identifier used to select the loader, e.g. 'ultralytics-yolo-obb'."
+        },
+        "min_app_version": {
+          "type": "string",
+          "description": "Minimum app version able to load/run this model."
+        },
+        "released_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "UTC timestamp the version was published (ISO 8601)."
+        }
+      }
+    }
+  }
+}

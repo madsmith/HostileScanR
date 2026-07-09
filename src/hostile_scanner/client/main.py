@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Main entry point for HostileScanR.
+
+A minimal Qt application with a main window and a system tray icon. Closing the
+window hides it to the tray; the app keeps running until Exit is chosen from the
+tray menu.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+import os
+import sys
+
+# Request per-monitor-v2 DPI awareness (-4 == PER_MONITOR_AWARE_V2) before Qt
+# initializes. NOTE: when run via python.exe / the console-script launcher, the
+# interpreter's manifest has already locked awareness to per-monitor v1, so this
+# call fails with ERROR_ACCESS_DENIED and is a no-op. It only takes effect in
+# environments that don't pre-set awareness. Genuine v2 requires a manifest baked
+# into the packaged executable (a PyInstaller concern) — revisit at packaging.
+if sys.platform == "win32":
+    try:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(-4)
+    except (AttributeError, OSError):
+        pass
+
+# Qt tries to set its own DPI context (it prefers v2) and logs a benign
+# "Access is denied" warning when it finds awareness already set. Suppress it.
+os.environ.setdefault("QT_LOGGING_RULES", "qt.qpa.window=false")
+
+from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
+
+from hostile_scanner import __version__
+from hostile_scanner.actions import AppActions
+from hostile_scanner.client.window import MainWindow
+from hostile_scanner.config import AppSettings
+from hostile_scanner.scanner import ScannerEngine
+from hostile_scanner.ui import TrayIcon
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="hostile-scanner",
+        description="Star Citizen active scanner - GUI companion.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+    )
+    return parser.parse_args()
+
+
+def main() -> int:
+    """Application entry point."""
+    parse_args()
+
+    app = QApplication(sys.argv)
+    # Organization + application names locate the QSettings store (registry on
+    # Windows); set before constructing AppSettings.
+    app.setOrganizationName("BitMonster")
+    app.setOrganizationDomain("bitmonster.org")
+    app.setApplicationName("HostileScanR")
+    # Keep the app alive when the main window is hidden/closed to the tray.
+    app.setQuitOnLastWindowClosed(False)
+
+    if not QSystemTrayIcon.isSystemTrayAvailable():
+        QMessageBox.critical(
+            None,
+            "HostileScanR",
+            "No system tray is available on this system.",
+        )
+        return 1
+
+    settings = AppSettings()
+    engine = ScannerEngine(settings)
+
+    window = MainWindow(settings)
+    actions = AppActions(app, window, settings, engine)
+    window.install_menubar(actions)
+
+    tray = TrayIcon(window, app, actions)
+    # Single tray-cleanup point shared by the Exit action and close-to-quit.
+    app.aboutToQuit.connect(tray.hide)
+    app.aboutToQuit.connect(engine.stop)
+    tray.show()
+
+    window.show()
+
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
