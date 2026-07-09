@@ -25,8 +25,8 @@ from typing import Any
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from hostile_scanner.analyzer import PingAnalyzer, PingAnalyzerConfig
+from hostile_scanner.capture import Camera
 from hostile_scanner.config import AppSettings
-from hostile_scanner.scanner.camera import Camera
 from hostile_scanner.scanner.detector import Detector
 from hostile_scanner.scanner.errors import ResourceLoadError
 from hostile_scanner.scanner.reader import ScanReader
@@ -65,7 +65,8 @@ class ScannerEngine(QObject):
 
         # Pipeline components. The detector/reader require their resources; the
         # ping analyzer builds its lookup table from the (offline-capable) config.
-        self._camera = Camera()
+        # The camera is created on start() for the configured capture monitor.
+        self._camera: Camera | None = None
         self._detector = Detector(self._manager)
         self._reader = ScanReader(self._manager)
         self._tracker = ObjectTracker()
@@ -101,11 +102,11 @@ class ScannerEngine(QObject):
             self.running_changed.emit(False)
             return
 
-        # TODO: build Camera for settings.capture_monitor and show an Overlay on
-        # settings.overlay_monitor.
+        # TODO: show an Overlay on settings.overlay_monitor.
+        self._camera = Camera(self._settings.capture_monitor)
         self._running = True
         self._timer.start(int(1000 / _DEFAULT_FPS))
-        logger.info("Scanning started")
+        logger.info("Scanning started on capture monitor %d", self._settings.capture_monitor)
         self.running_changed.emit(True)
 
     def _load_resources(self) -> None:
@@ -121,18 +122,19 @@ class ScannerEngine(QObject):
         if not self._running:
             return
         self._timer.stop()
-        # TODO: hide overlay/preview and release the camera.
+        # TODO: hide overlay/preview.
+        self._camera = None
         self._running = False
         logger.info("Scanning stopped")
         self.running_changed.emit(False)
 
     def _tick(self) -> None:
-        # No-op scaffold of the per-frame pipeline. Each step calls a placeholder
-        # component; porting means filling those in. The placeholder Camera
-        # returns None, so this short-circuits and does nothing for now.
-        frame = self._camera.capture()
-        if frame is None:
+        # Per-frame pipeline. Capture is live; detector/reader are still mock, so
+        # downstream is a no-op until those are ported (Profiler wrappers + full
+        # run_app body land in a later phase).
+        if self._camera is None:
             return
+        frame = self._camera.capture()
 
         detections = self._detector.detect(frame, _DEFAULT_CONFIDENCE)
         tracked = self._tracker.update(detections)
