@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import urllib.request
 from pathlib import Path
 
@@ -22,6 +23,8 @@ from PySide6.QtCore import QThread, Signal
 
 from hostile_scanner import __version__
 from hostile_scanner.scanner.resources import ResourceManager, resource_manager
+
+logger = logging.getLogger(__name__)
 
 _CHUNK = 256 * 1024
 _TIMEOUT = 30
@@ -50,9 +53,11 @@ class ResourceUpdater(QThread):
     def run(self) -> None:  # executes on the worker thread
         manager = self._manager
         try:
+            logger.info("Checking for resource updates at %s", manager.manifest_url)
             self.status.emit("Checking for updates...")
             manifest = self._fetch_manifest()
         except Exception as exc:  # noqa: BLE001 - report any fetch failure
+            logger.warning("Update check failed: %s", exc)
             self.failed.emit(f"Could not check for updates: {exc}")
             self.completed.emit(False)
             return
@@ -65,9 +70,12 @@ class ResourceUpdater(QThread):
                 pending.append((name, entry))
 
         if not pending:
+            logger.info("All resources are up to date")
             self.status.emit("Everything is up to date.")
             self.completed.emit(True)
             return
+
+        logger.info("Resources to update: %s", ", ".join(name for name, _ in pending))
 
         base_url = manifest.get("base_url", "").rstrip("/") + "/"
         for name, entry in pending:
@@ -80,6 +88,7 @@ class ResourceUpdater(QThread):
                 return
 
         manager.save_installed(installed)
+        logger.info("Resource download complete")
         self.status.emit("Download complete.")
         self.completed.emit(True)
 

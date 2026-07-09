@@ -31,6 +31,8 @@ os.environ.setdefault("QT_LOGGING_RULES", "qt.qpa.window=false")
 
 from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
+import logging
+
 from hostile_scanner import __version__
 from hostile_scanner.actions import AppActions
 from hostile_scanner.client.window import MainWindow
@@ -38,6 +40,9 @@ from hostile_scanner.config import AppSettings
 from hostile_scanner.scanner import ScannerEngine
 from hostile_scanner.scanner.updater import ResourceUpdater
 from hostile_scanner.ui import TrayIcon
+from hostile_scanner.utils.logbus import setup_logging
+
+logger = logging.getLogger(__name__)
 
 
 def parse_args() -> argparse.Namespace:
@@ -65,6 +70,9 @@ def main() -> int:
     app.setApplicationName("HostileScanR")
     # Keep the app alive when the main window is hidden/closed to the tray.
     app.setQuitOnLastWindowClosed(False)
+
+    setup_logging()
+    logger.info("HostileScanR %s started", __version__)
 
     if not QSystemTrayIcon.isSystemTrayAvailable():
         QMessageBox.critical(

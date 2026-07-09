@@ -32,55 +32,100 @@ class AppActions:
         self._settings = settings
         self._engine = engine
 
-        # Bring the window forward (tray-only; the menu bar is visible only when
-        # the window already is).
-        self.show = QAction("Show", window)
-        self.show.triggered.connect(self._show_window)
+        self.show = self._init_show_action()
+        self.scanning = self._init_scanning_action()
+        self.minimize_on_close = self._init_minimize_on_close_action()
+        self.configure_displays = self._init_configure_displays_action()
+        self.settings = self._init_settings_action()
+        self.show_log = self._init_show_log_action()
+        self.about = self._init_about_action()
+        self.exit = self._init_exit_action()
+        self.test_message = self._init_test_message_action()
+        self.test_download = self._init_test_download_action()
+        self.test_failure = self._init_test_failure_action()
+        self.test_fail_load = self._init_test_fail_load_action()
 
-        # Start/stop the scan engine — checkable, kept in sync with engine state.
-        self.scanning = QAction("Enable Scanning", window)
-        self.scanning.setCheckable(True)
-        self.scanning.setChecked(engine.is_running())
-        self.scanning.toggled.connect(engine.set_running)
-        engine.running_changed.connect(self.scanning.setChecked)
-
-        # Application behavior — checkable, backed by persistent settings.
-        self.minimize_on_close = QAction("Minimize to Tray on Close", window)
-        self.minimize_on_close.setCheckable(True)
-        self.minimize_on_close.setChecked(settings.minimize_to_tray_on_close)
-        self.minimize_on_close.toggled.connect(self._on_minimize_toggled)
-
-        # Reconcile capture vs. overlay display enumerations.
-        self.configure_displays = QAction("Configure Displays...", window)
-        self.configure_displays.triggered.connect(self._configure_displays)
-
-        # Full configuration dialog — placeholder until the settings UI exists.
-        self.settings = QAction("Settings...", window)
-        self.settings.setEnabled(False)
-
-        self.about = QAction("About HostileScanR...", window)
-        self.about.triggered.connect(self._show_about)
-
-        self.exit = QAction("Exit", window)
-        self.exit.triggered.connect(app.quit)
-
-        # Test/dev controls for the status toast.
-        self.test_message = QAction("Test Status Message", window)
-        self.test_message.triggered.connect(self._test_message)
-        self.test_download = QAction("Test Download", window)
-        self.test_download.triggered.connect(self._test_download)
-        self.test_failure = QAction("Test Failure", window)
-        self.test_failure.triggered.connect(self._test_failure)
-        # Force the scan engine's resource load to fail (test network/missing
-        # resource failure modes without touching the network or disk).
-        self.test_fail_load = QAction("Force Resource Load Failure", window)
-        self.test_fail_load.setCheckable(True)
-        self.test_fail_load.toggled.connect(engine.set_simulate_load_failure)
-
-        # Mock-download simulation state.
+        # Lazily-created log window and mock-download simulation state.
+        self._log_window: QWidget | None = None
         self._dl_timer: QTimer | None = None
         self._dl_value = 0
 
+    # ===== action initializers =====
+    def _init_show_action(self) -> QAction:
+        # Bring the window forward (tray-only; the menu bar is visible only when
+        # the window already is).
+        action = QAction("Show", self._window)
+        action.triggered.connect(self._show_window)
+        return action
+
+    def _init_scanning_action(self) -> QAction:
+        # Start/stop the scan engine — checkable, kept in sync with engine state.
+        action = QAction("Enable Scanning", self._window)
+        action.setCheckable(True)
+        action.setChecked(self._engine.is_running())
+        action.toggled.connect(self._engine.set_running)
+        self._engine.running_changed.connect(action.setChecked)
+        return action
+
+    def _init_minimize_on_close_action(self) -> QAction:
+        # Application behavior — checkable, backed by persistent settings.
+        action = QAction("Minimize to Tray on Close", self._window)
+        action.setCheckable(True)
+        action.setChecked(self._settings.minimize_to_tray_on_close)
+        action.toggled.connect(self._on_minimize_toggled)
+        return action
+
+    def _init_configure_displays_action(self) -> QAction:
+        # Reconcile capture vs. overlay display enumerations.
+        action = QAction("Configure Displays...", self._window)
+        action.triggered.connect(self._configure_displays)
+        return action
+
+    def _init_settings_action(self) -> QAction:
+        # Full configuration dialog — placeholder until the settings UI exists.
+        action = QAction("Settings...", self._window)
+        action.setEnabled(False)
+        return action
+
+    def _init_show_log_action(self) -> QAction:
+        action = QAction("Show Log", self._window)
+        action.triggered.connect(self._show_log)
+        return action
+
+    def _init_about_action(self) -> QAction:
+        action = QAction("About HostileScanR...", self._window)
+        action.triggered.connect(self._show_about)
+        return action
+
+    def _init_exit_action(self) -> QAction:
+        action = QAction("Exit", self._window)
+        action.triggered.connect(self._app.quit)
+        return action
+
+    def _init_test_message_action(self) -> QAction:
+        action = QAction("Test Status Message", self._window)
+        action.triggered.connect(self._test_message)
+        return action
+
+    def _init_test_download_action(self) -> QAction:
+        action = QAction("Test Download", self._window)
+        action.triggered.connect(self._test_download)
+        return action
+
+    def _init_test_failure_action(self) -> QAction:
+        action = QAction("Test Failure", self._window)
+        action.triggered.connect(self._test_failure)
+        return action
+
+    def _init_test_fail_load_action(self) -> QAction:
+        # Force the scan engine's resource load to fail (test network/missing
+        # resource failure modes without touching the network or disk).
+        action = QAction("Force Resource Load Failure", self._window)
+        action.setCheckable(True)
+        action.toggled.connect(self._engine.set_simulate_load_failure)
+        return action
+
+    # ===== handlers =====
     def _show_window(self) -> None:
         self._window.showNormal()
         self._window.raise_()
@@ -91,6 +136,19 @@ class AppActions:
 
     def _show_about(self) -> None:
         show_about(self._window)
+
+    def _show_log(self) -> None:
+        # Lazy import: the window lives in ui/, and importing it at module load
+        # would create an actions -> ui -> actions cycle (the tray imports
+        # AppActions).
+        from hostile_scanner.ui.log_window import LogWindow
+        from hostile_scanner.utils.logbus import get_log_bus
+
+        if self._log_window is None:
+            self._log_window = LogWindow(get_log_bus())
+        self._log_window.show()
+        self._log_window.raise_()
+        self._log_window.activateWindow()
 
     # ===== test/dev status-toast handlers =====
     def _test_message(self) -> None:

@@ -19,6 +19,7 @@ QTimer drives the no-op tick on the UI thread.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -32,6 +33,8 @@ from hostile_scanner.scanner.reader import ScanReader
 from hostile_scanner.scanner.resources import ResourceManager, resource_manager
 from hostile_scanner.scanner.scan_display import ScanDisplay
 from hostile_scanner.scanner.tracker import ObjectTracker
+
+logger = logging.getLogger(__name__)
 
 # TODO: source these from settings once fps/confidence are added there.
 _DEFAULT_FPS = 4.0
@@ -93,6 +96,7 @@ class ScannerEngine(QObject):
             self._load_resources()
         except ResourceLoadError as exc:
             # Could not start: report the reason and revert the UI toggle.
+            logger.warning("Cannot start scanning: %s", exc)
             self.failed.emit(str(exc))
             self.running_changed.emit(False)
             return
@@ -101,6 +105,7 @@ class ScannerEngine(QObject):
         # settings.overlay_monitor.
         self._running = True
         self._timer.start(int(1000 / _DEFAULT_FPS))
+        logger.info("Scanning started")
         self.running_changed.emit(True)
 
     def _load_resources(self) -> None:
@@ -118,6 +123,7 @@ class ScannerEngine(QObject):
         self._timer.stop()
         # TODO: hide overlay/preview and release the camera.
         self._running = False
+        logger.info("Scanning stopped")
         self.running_changed.emit(False)
 
     def _tick(self) -> None:

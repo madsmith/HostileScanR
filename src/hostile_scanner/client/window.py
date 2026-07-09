@@ -78,6 +78,8 @@ class MainWindow(QMainWindow):
         test_menu.addAction(actions.test_fail_load)
 
         help_menu = bar.addMenu("Help")
+        help_menu.addAction(actions.show_log)
+        help_menu.addSeparator()
         help_menu.addAction(actions.about)
 
         # Retain references so PySide6 doesn't garbage-collect the submenu
