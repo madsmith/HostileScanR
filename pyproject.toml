@@ -44,6 +44,9 @@ where = ["src"]
 [tool.uv]
 environments = ["sys_platform == 'win32'"]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [dependency-groups]
 dev = [
     "pytest>=8.4.1",
