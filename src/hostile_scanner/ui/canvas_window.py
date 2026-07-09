@@ -111,6 +111,9 @@ class CanvasWindow(QWidget):
             self._timer.stop()
         self._last_tick = None
 
+    def is_animating(self) -> bool:
+        return self._timer is not None and self._timer.isActive()
+
     def set_pause_animation_when_unfocused(self, enabled: bool) -> None:
         self._pause_animation_when_unfocused = bool(enabled)
         if not self._pause_animation_when_unfocused and self._resume_timer_on_focus:

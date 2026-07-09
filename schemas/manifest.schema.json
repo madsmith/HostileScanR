@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hostiletarget.bitforged.com/models/manifest.schema.json",
-  "title": "HostileScanR model manifest",
-  "description": "Manifest describing downloadable model artifacts and their versions.",
+  "title": "HostileScanR resource manifest",
+  "description": "Manifest describing downloadable resource artifacts and their versions.",
   "type": "object",
-  "required": ["manifest_version", "generated_at", "base_url", "models"],
+  "required": ["manifest_version", "generated_at", "base_url", "resources"],
   "additionalProperties": false,
   "properties": {
     "manifest_version": {
@@ -20,17 +20,17 @@
     "base_url": {
       "type": "string",
       "format": "uri",
-      "description": "Base URL each model version's 'path' is resolved against."
+      "description": "Base URL each resource version's 'path' is resolved against."
     },
-    "models": {
+    "resources": {
       "type": "object",
       "minProperties": 1,
-      "description": "Model types keyed by id (e.g. 'scanner', 'digit_reader').",
-      "additionalProperties": { "$ref": "#/$defs/modelType" }
+      "description": "Resources keyed by id (e.g. 'scanner', 'digit_reader', 'ping_analyzer').",
+      "additionalProperties": { "$ref": "#/$defs/resource" }
     }
   },
   "$defs": {
-    "modelType": {
+    "resource": {
       "type": "object",
       "required": ["current", "versions"],
       "additionalProperties": false,
@@ -43,11 +43,11 @@
           "type": "array",
           "minItems": 1,
           "description": "Release history, newest first by convention.",
-          "items": { "$ref": "#/$defs/modelVersion" }
+          "items": { "$ref": "#/$defs/resourceVersion" }
         }
       }
     },
-    "modelVersion": {
+    "resourceVersion": {
       "type": "object",
       "required": [
         "version",

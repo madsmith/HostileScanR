@@ -74,7 +74,7 @@ class ScannerEngine(QObject):
     def start(self) -> None:
         if self._running:
             return
-        # TODO: load models (scanner.models), build Camera for
+        # TODO: load models (scanner.resources), build Camera for
         # settings.capture_monitor, and show an Overlay on settings.overlay_monitor.
         self._running = True
         self._timer.start(int(1000 / _DEFAULT_FPS))

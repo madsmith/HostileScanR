@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Publish a model artifact into a model repo and update its manifest.
+"""Publish a resource artifact into the resource repo and update its manifest.
 
-Copies the given model file into the repo at
+The repo directory is the served resources root. Copies the given resource file
+into it at
 
-    <repo>/<type>/<version>/<sha512>/<name>
+    <repo>/<kind>/<type>/<version>/<sha512>/<name>
 
-and updates <repo>/manifest.json accordingly (creating it if absent). By default
-the published version is made the "current" version for its type.
+(kind is "models" or "config") and updates <repo>/manifest.json accordingly
+(creating it if absent). By default the published version is made the "current"
+version for its type.
 
 Usage:
-    python scripts/publish_model.py <type> <version> <file> [options]
+    python scripts/publish_resource.py <type> <version> <file> [options]
 
 Examples:
-    python scripts/publish_model.py scanner 1.0.0 ~/scanner.pt
-    python scripts/publish_model.py digit_reader 1.1.0 ./digit_reader.pt --repo ./build/model_repo
+    python scripts/publish_resource.py scanner 1.0.0 ~/scanner.pt
+    python scripts/publish_resource.py digit_reader 1.1.0 ./digit_reader.pt
+    python scripts/publish_resource.py ping_analyzer 2 ./ping_analyzer.yaml
 """
 
 from __future__ import annotations
@@ -26,15 +29,26 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-DEFAULT_REPO = Path("build/model_repo")
-DEFAULT_BASE_URL = "https://hostiletarget.bitforged.com/models/"
+# The repo directory is the served resources root (mapped to base_url). The
+# manifest lives at <repo>/manifest.json; each artifact goes under its kind
+# subdir: <repo>/<kind>/<type>/<version>/<sha512>/<name>.
+DEFAULT_REPO = Path("build/resource_repo")
+DEFAULT_BASE_URL = "https://hostiletarget.bitforged.com/resources/"
 DEFAULT_MIN_APP_VERSION = "0.1.0"
 MANIFEST_VERSION = 1
 
-# Known model formats by type; use --format for any other type.
+# Known resource formats by type; use --format for any other type.
 KNOWN_FORMATS = {
     "scanner": "ultralytics-yolo-obb",
     "digit_reader": "crnn-pt",
+    "ping_analyzer": "ping-analyzer-yaml",
+}
+
+# Kind subdirectory each type is published under; use --kind for any other type.
+KNOWN_KINDS = {
+    "scanner": "models",
+    "digit_reader": "models",
+    "ping_analyzer": "config",
 }
 
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "schemas" / "manifest.schema.json"
@@ -60,22 +74,27 @@ def load_manifest(path: Path, base_url: str) -> dict:
         "manifest_version": MANIFEST_VERSION,
         "generated_at": utc_now_iso(),
         "base_url": base_url,
-        "models": {},
+        "resources": {},
     }
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Publish a model artifact and update the model manifest.",
+        description="Publish a resource artifact and update the resource manifest.",
     )
-    parser.add_argument("type", help="Model type, e.g. 'scanner' or 'digit_reader'.")
-    parser.add_argument("version", help="Model version, e.g. '1.0.0'.")
-    parser.add_argument("file", type=Path, help="Path to the model file to publish.")
+    parser.add_argument("type", help="Resource type, e.g. 'scanner' or 'ping_analyzer'.")
+    parser.add_argument("version", help="Resource version, e.g. '1.0.0'.")
+    parser.add_argument("file", type=Path, help="Path to the resource file to publish.")
     parser.add_argument(
         "--repo",
         type=Path,
         default=DEFAULT_REPO,
-        help=f"Model repo directory (default: {DEFAULT_REPO}).",
+        help=f"Resource repo directory (default: {DEFAULT_REPO}).",
+    )
+    parser.add_argument(
+        "--kind",
+        default=None,
+        help="Kind subdirectory: 'models' or 'config' (default: inferred from type).",
     )
     parser.add_argument(
         "--name",
@@ -86,7 +105,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--format",
         dest="fmt",
         default=None,
-        help="Model format identifier (default: inferred from type).",
+        help="Resource format identifier (default: inferred from type).",
     )
     parser.add_argument(
         "--min-app-version",
@@ -122,10 +141,18 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
+    kind = args.kind or KNOWN_KINDS.get(args.type)
+    if not kind:
+        print(
+            f"error: no known kind for type '{args.type}'; pass --kind",
+            file=sys.stderr,
+        )
+        return 1
+
     name = args.name or src.name
     digest = sha512_of(src)
     size = src.stat().st_size
-    rel_path = f"{args.type}/{args.version}/{digest}/{name}"
+    rel_path = f"{kind}/{args.type}/{args.version}/{digest}/{name}"
 
     repo: Path = args.repo
     dest = repo / rel_path
@@ -142,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
     manifest.setdefault("manifest_version", MANIFEST_VERSION)
     manifest.setdefault("base_url", args.base_url)
     manifest["generated_at"] = utc_now_iso()
-    models = manifest.setdefault("models", {})
+    resources = manifest.setdefault("resources", {})
 
     entry = {
         "version": args.version,
@@ -154,15 +181,15 @@ def main(argv: list[str] | None = None) -> int:
         "released_at": utc_now_iso(),
     }
 
-    model = models.setdefault(args.type, {"current": args.version, "versions": []})
+    resource = resources.setdefault(args.type, {"current": args.version, "versions": []})
     # Replace any existing entry for this version, then prepend (newest first).
-    model["versions"] = [v for v in model["versions"] if v.get("version") != args.version]
-    model["versions"].insert(0, entry)
+    resource["versions"] = [v for v in resource["versions"] if v.get("version") != args.version]
+    resource["versions"].insert(0, entry)
     if not args.no_current:
-        model["current"] = args.version
-    elif "current" not in model:
+        resource["current"] = args.version
+    elif "current" not in resource:
         # A type must always have a current version.
-        model["current"] = args.version
+        resource["current"] = args.version
 
     with manifest_path.open("w", encoding="utf-8") as handle:
         json.dump(manifest, handle, indent=2)

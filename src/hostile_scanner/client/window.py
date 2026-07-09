@@ -15,6 +15,7 @@ from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QApplication, QMainWindow
 
 from hostile_scanner.config import AppSettings
+from hostile_scanner.scanner import ScannerEngine
 from hostile_scanner.ui import CanvasWindow, StatusToast
 from hostile_scanner.ui.components import AnimatedLogo
 
@@ -29,25 +30,28 @@ _ANIMATION_INTERVAL_MS = 1000 / _ANIMATION_FPS
 class MainWindow(QMainWindow):
     """Main window: a menu bar over an animated bullseye/radar logo canvas."""
 
-    def __init__(self, settings: AppSettings) -> None:
+    def __init__(self, settings: AppSettings, engine: ScannerEngine) -> None:
         super().__init__()
         self._settings = settings
+        self._engine = engine
         self.setWindowTitle("HostileScanR")
         self.resize(900, 600)
 
         self._logo = AnimatedLogo()
-        # The canvas is embedded, so it no longer receives window activation
-        # events; animation pause/resume is driven from changeEvent below.
+        # The canvas animates only while scanning is running AND the window is
+        # focused; it does not self-manage focus (see _update_animation).
         self._canvas = CanvasWindow(
             drawable=self._logo,
             drawable_scale=0.90,
             pause_animation_when_unfocused=False,
         )
         self.setCentralWidget(self._canvas)
-        self._canvas.start_timer(_ANIMATION_INTERVAL_MS)
 
         # Bottom status/progress toast, overlaid on the canvas.
         self.status_toast = StatusToast(self._canvas)
+
+        # Start/stop the logo animation as scanning state changes.
+        engine.running_changed.connect(self._update_animation)
 
     def install_menubar(self, actions: "AppActions") -> None:
         """Build the window menu bar from the shared application actions."""
@@ -79,13 +83,18 @@ class MainWindow(QMainWindow):
         self._menus = [file_menu, prefs_menu, scanner_menu, test_menu, help_menu]
 
     def changeEvent(self, event: QEvent) -> None:
-        # Pause the logo animation while the window is inactive to save CPU.
+        # Window activation is one of the two animation conditions.
         if event.type() == QEvent.ActivationChange:
-            if self.isActiveWindow():
-                self._canvas.start_timer(_ANIMATION_INTERVAL_MS)
-            else:
-                self._canvas.stop_timer()
+            self._update_animation()
         super().changeEvent(event)
+
+    def _update_animation(self) -> None:
+        # Animate only while scanning is running and the window is focused.
+        should_run = self._engine.is_running() and self.isActiveWindow()
+        if should_run and not self._canvas.is_animating():
+            self._canvas.start_timer(_ANIMATION_INTERVAL_MS)
+        elif not should_run and self._canvas.is_animating():
+            self._canvas.stop_timer()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Hide to tray, or quit, depending on the minimize-on-close preference."""

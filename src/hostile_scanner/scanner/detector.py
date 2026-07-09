@@ -15,7 +15,7 @@ class Detector:
     """Runs the detector model over a frame. Placeholder (no-op)."""
 
     def __init__(self) -> None:
-        # TODO: load the YOLO model via hostile_scanner.scanner.models.
+        # TODO: load the YOLO model via hostile_scanner.scanner.resources.
         self._model: Any = None
 
     def detect(self, frame: Any, confidence: float) -> list[DetectedObject]:

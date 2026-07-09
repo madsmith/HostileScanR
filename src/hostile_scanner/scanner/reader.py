@@ -13,7 +13,7 @@ class ScanReader:
     """Reads digits from a cropped scan region. Placeholder (no-op)."""
 
     def __init__(self) -> None:
-        # TODO: load the CRNN reader model via hostile_scanner.scanner.models.
+        # TODO: load the CRNN reader model via hostile_scanner.scanner.resources.
         self._model: Any = None
 
     def read(self, crop: Any) -> tuple[str, float]:

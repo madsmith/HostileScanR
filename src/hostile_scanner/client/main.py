@@ -36,6 +36,7 @@ from hostile_scanner.actions import AppActions
 from hostile_scanner.client.window import MainWindow
 from hostile_scanner.config import AppSettings
 from hostile_scanner.scanner import ScannerEngine
+from hostile_scanner.scanner.updater import ResourceUpdater
 from hostile_scanner.ui import TrayIcon
 
 
@@ -59,8 +60,8 @@ def main() -> int:
     app = QApplication(sys.argv)
     # Organization + application names locate the QSettings store (registry on
     # Windows); set before constructing AppSettings.
-    app.setOrganizationName("BitMonster")
-    app.setOrganizationDomain("bitmonster.org")
+    app.setOrganizationName("Bitforged")
+    app.setOrganizationDomain("bitforged.com")
     app.setApplicationName("HostileScanR")
     # Keep the app alive when the main window is hidden/closed to the tray.
     app.setQuitOnLastWindowClosed(False)
@@ -76,7 +77,7 @@ def main() -> int:
     settings = AppSettings()
     engine = ScannerEngine(settings)
 
-    window = MainWindow(settings)
+    window = MainWindow(settings, engine)
     actions = AppActions(app, window, settings, engine)
     window.install_menubar(actions)
 
@@ -87,6 +88,23 @@ def main() -> int:
     tray.show()
 
     window.show()
+
+    # Check for and download resource updates in the background, reporting to the
+    # status toast. Aborts on the first download failure.
+    toast = window.status_toast
+    updater = ResourceUpdater()
+    updater.status.connect(toast.show_message)
+    updater.progress.connect(
+        lambda label, received, total: toast.show_progress(label, received, total or 1)
+    )
+    updater.failed.connect(lambda reason: toast.show_message(reason, error=True))
+
+    def _stop_updater() -> None:
+        updater.requestInterruption()
+        updater.wait(3000)
+
+    app.aboutToQuit.connect(_stop_updater)
+    updater.start()
 
     return app.exec()
 

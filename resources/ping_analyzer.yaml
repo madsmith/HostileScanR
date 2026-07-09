@@ -1,0 +1,39 @@
+# Ping-analyzer rules — baseline that mirrors the baked-in defaults in
+# hostile_scanner.scanner.ping_analyzer_config.PingAnalyzerConfig.baked_default().
+# Publish with: python scripts/publish_resource.py ping_analyzer 1.0.0 resources/ping_analyzer.yaml
+ping_analyzer:
+  version: "1.0.0"
+  max_cluster_size: 40
+  resources: [
+    {rs_value: 4300, label: "Ice",             classification: "Commodity", location_group: "other"},
+    {rs_value: 4285, label: "Aluminium",       classification: "Commodity", location_group: "other"},
+    {rs_value: 4270, label: "Iron",            classification: "Commodity", location_group: "other"},
+    {rs_value: 4255, label: "Silicon",         classification: "Commodity", location_group: "other"},
+    {rs_value: 4240, label: "Copper",          classification: "Commodity", location_group: "other"},
+    {rs_value: 4225, label: "Corundum",        classification: "Commodity", location_group: "other"},
+    {rs_value: 4210, label: "Quartz",          classification: "Commodity", location_group: "other"},
+    {rs_value: 4195, label: "Tin",             classification: "Commodity", location_group: "other"},
+    {rs_value: 4180, label: "Hephaestanite",   classification: "Commodity", location_group: "other"},
+    {rs_value: 3900, label: "Torite",          classification: "Commodity", location_group: "other"},
+    {rs_value: 3885, label: "Agricium",        classification: "Commodity", location_group: "other"},
+    {rs_value: 3870, label: "Tungsten",        classification: "Commodity", location_group: "other"},
+    {rs_value: 3855, label: "Titanium",        classification: "Commodity", location_group: "other"},
+    {rs_value: 3840, label: "Aslarite",        classification: "Commodity", location_group: "other"},
+    {rs_value: 3825, label: "Laranite",        classification: "Commodity", location_group: "other"},
+    {rs_value: 3600, label: "Bexalite",        classification: "Commodity", location_group: "other"},
+    {rs_value: 3585, label: "Gold",            classification: "Commodity", location_group: "other"},
+    {rs_value: 3570, label: "Borase",          classification: "Commodity", location_group: "other"},
+    {rs_value: 3555, label: "Taranite",        classification: "Commodity", location_group: "other"},
+    {rs_value: 3540, label: "Beryl",           classification: "Commodity", location_group: "other"},
+    {rs_value: 3400, label: "Lindinium",       classification: "Commodity", location_group: "other"},
+    {rs_value: 3385, label: "Riccite",         classification: "Commodity", location_group: "other"},
+    {rs_value: 3370, label: "Ouratite",        classification: "Commodity", location_group: "other"},
+    {rs_value: 3200, label: "Savrillium",      classification: "Commodity", location_group: "other"},
+    {rs_value: 3185, label: "Stileron",        classification: "Commodity", location_group: "other"},
+    {rs_value: 3170, label: "Quantainium",     classification: "Commodity", location_group: "other"},
+
+    {rs_value: 2000, label: "Salvage Panels",  classification: "Salvage",   location_group: "space"},
+    {rs_value: 3000, label: "FPS Mineable",    classification: "Mineral",   location_group: "surface"},
+    {rs_value: 4000, label: "Ground Mineable", classification: "Mineral",   location_group: "surface"},
+    {rs_value: 500,  label: "Harvestable",     classification: "Plant",     location_group: "surface"},
+  ]
