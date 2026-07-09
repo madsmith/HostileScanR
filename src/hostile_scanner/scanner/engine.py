@@ -1,20 +1,16 @@
 """Active scanner engine.
 
-Orchestrates the per-frame scan pipeline. This is a no-op scaffold: the flow is
-wired end-to-end, but every component step is a placeholder to be ported from the
-parent project's active_scanner.run_app.
+Orchestrates the per-frame scan pipeline, recreating active_scanner.run_app's
+loop body with Profiler timing. Capture and object tracking are live; the
+detector/reader are still mock, so ping-scan reading and HUD rendering are TODO.
 
-Per-tick flow (mirrors active_scanner.run_app):
-  1. capture a frame from the capture monitor
-  2. run the detector -> detected objects
-  3. track objects across frames
-  4. for each "Ping - Scan" object: crop -> read digits -> analyze
-  5. render results to the overlay HUD (and optional preview)
+The loop runs on a QTimer paced by the configured fps (adjustable live via
+set_fps). RateLimiters gate periodic side operations (e.g. profiler dumps).
 
-TODO: the parent runs this as an asyncio loop (qasync) at a low FPS. Heavy model
-inference must not block the Qt event loop — when porting, move capture+inference
-to a worker thread (QThread / executor) and marshal results back. For now a
-QTimer drives the no-op tick on the UI thread.
+TODO: when real model inference is ported, move capture + inference off the UI
+thread (QThread/executor) so the event loop stays responsive. The parent used an
+asyncio (qasync) loop with schedule_tick pacing; the QTimer interval is the
+equivalent here.
 """
 
 from __future__ import annotations
@@ -33,16 +29,25 @@ from hostile_scanner.scanner.reader import ScanReader
 from hostile_scanner.scanner.resources import ResourceManager, resource_manager
 from hostile_scanner.scanner.scan_display import ScanDisplay
 from hostile_scanner.scanner.tracker import ObjectTracker
+from hostile_scanner.utils.debug.profiler import Profiler
+from hostile_scanner.utils.rate_limiter import RateLimiters
 
 logger = logging.getLogger(__name__)
 
-# TODO: source these from settings once fps/confidence are added there.
+# TODO: source fps/confidence from settings once they are added there.
 _DEFAULT_FPS = 4.0
 _DEFAULT_CONFIDENCE = 0.5
 
+# Tracker aging thresholds (from active_scanner.run_app).
+_MAX_MISSING = 3
+_MAX_UNSEEN_AGE = 0.5
+
+# How often the profiler dumps stats while profiling is enabled.
+_PROFILE_DUMP_INTERVAL = 10.0
+
 
 class ScannerEngine(QObject):
-    """Start/stoppable orchestrator for the active-scan pipeline (no-op scaffold)."""
+    """Start/stoppable orchestrator for the active-scan pipeline."""
 
     running_changed = Signal(bool)
     failed = Signal(str)  # start-up failure reason (e.g. resources unavailable)
@@ -59,6 +64,8 @@ class ScannerEngine(QObject):
         self._manager = manager or resource_manager
         self._running = False
         self._simulate_load_failure = False
+        self._fps = _DEFAULT_FPS
+        self._frame_count = 0
 
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
@@ -90,6 +97,21 @@ class ScannerEngine(QObject):
         """Test hook: force the next start() to fail loading resources."""
         self._simulate_load_failure = bool(enabled)
 
+    def set_fps(self, fps: float) -> None:
+        """Set the capture/processing rate; applies live while running."""
+        self._fps = max(0.1, float(fps))
+        if self._running:
+            self._timer.start(self._interval_ms())
+
+    def enable_profiler(self, enabled: bool = True) -> None:
+        """Enable/disable per-stage profiling (dumps periodically while running)."""
+        Profiler.enable(enabled)
+        if enabled:
+            Profiler.track_nested()
+
+    def _interval_ms(self) -> int:
+        return max(1, int(1000 / self._fps))
+
     def start(self) -> None:
         if self._running:
             return
@@ -104,8 +126,11 @@ class ScannerEngine(QObject):
 
         # TODO: show an Overlay on settings.overlay_monitor.
         self._camera = Camera(self._settings.capture_monitor)
+        self._frame_count = 0
+        RateLimiters.configure_limiter("profile_dump", _PROFILE_DUMP_INTERVAL)
+
         self._running = True
-        self._timer.start(int(1000 / _DEFAULT_FPS))
+        self._timer.start(self._interval_ms())
         logger.info("Scanning started on capture monitor %d", self._settings.capture_monitor)
         self.running_changed.emit(True)
 
@@ -129,21 +154,39 @@ class ScannerEngine(QObject):
         self.running_changed.emit(False)
 
     def _tick(self) -> None:
-        # Per-frame pipeline. Capture is live; detector/reader are still mock, so
-        # downstream is a no-op until those are ported (Profiler wrappers + full
-        # run_app body land in a later phase).
+        # Per-frame pipeline (mirrors active_scanner.run_app). Capture and tracking
+        # are live; detector/reader are mock, so process_ping_scans and HUD drawing
+        # are no-ops until those are ported.
         if self._camera is None:
             return
-        frame = self._camera.capture()
 
-        detections = self._detector.detect(frame, _DEFAULT_CONFIDENCE)
-        tracked = self._tracker.update(detections)
+        with Profiler("tick"):
+            with Profiler("capture"):
+                frame = self._camera.capture()
+                self._frame_count += 1
 
-        # TODO: for each "Ping - Scan" object in `tracked`: crop the frame,
-        # reader.read(crop) -> analyzer.analyze(value) ->
-        # display.update_prediction(...). See active_scanner.process_ping_scans.
-        _ = tracked
+            if Profiler.is_enabled() and RateLimiters.get_limiter("profile_dump").check():
+                Profiler.dump()
 
-        self._display.tick()
-        # TODO: self._display.draw_hud(self._overlay) and push detection drawables
-        # to the overlay/preview surfaces.
+            with Profiler("process_frame"):
+                detections = self._detector.detect(frame, _DEFAULT_CONFIDENCE)
+
+            with Profiler("track_objects"):
+                tracked = self._tracker.update(detections)
+
+            with Profiler("process_ping_scans"):
+                self._process_ping_scans(tracked, frame)
+
+            self._display.tick()
+            # TODO: self._display.draw_hud(self._overlay) and push detection
+            # drawables to the overlay/preview surfaces.
+
+            self._tracker.expire_missing(_MAX_MISSING)
+            self._tracker.expire_not_seen(_MAX_UNSEEN_AGE)
+
+    def _process_ping_scans(self, tracked, frame) -> None:
+        # TODO: for each "Ping - Scan" object in `tracked`: crop the frame (needs
+        # the perspective-warp crop), reader.read(crop) -> analyzer.analyze(value)
+        # -> display.update_prediction(...). See active_scanner.process_ping_scans.
+        # detector/reader are mock, so `tracked` is empty and this is a no-op.
+        _ = (tracked, frame)
