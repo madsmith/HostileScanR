@@ -74,6 +74,8 @@ class MainWindow(QMainWindow):
         test_menu.addAction(actions.test_message)
         test_menu.addAction(actions.test_download)
         test_menu.addAction(actions.test_failure)
+        test_menu.addSeparator()
+        test_menu.addAction(actions.test_fail_load)
 
         help_menu = bar.addMenu("Help")
         help_menu.addAction(actions.about)

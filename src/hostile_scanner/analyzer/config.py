@@ -1,10 +1,11 @@
 """Ping-analyzer rules configuration.
 
 Ships with a baked-in default so the app works fully offline. If a downloaded (or
-user-supplied) rules file exists on disk, the higher-versioned of the two is used
-— so a newer app's baked defaults supersede an old download, and a newer/custom
+user-supplied) rules file is provided, the higher-versioned of the two is used —
+so a newer app's baked defaults supersede an old download, and a newer/custom
 downloaded file supersedes the baked defaults.
 
+Resource resolution lives in the scanner; this module just loads from a path.
 The on-disk file format (also the manifest-linked download) is YAML:
 
     ping_analyzer:
@@ -18,14 +19,10 @@ The on-disk file format (also the manifest-linked download) is YAML:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from hostile_scanner.config import OmegaConfig, load_config
-from hostile_scanner.scanner.resources import (
-    ResourceManager,
-    resource_manager,
-    version_ge,
-    version_tuple,
-)
+from hostile_scanner.utils.versions import VersionTuple
 
 # Bump when the baked defaults below change.
 _BAKED_VERSION = "1.0.0"
@@ -105,18 +102,18 @@ class PingAnalyzerConfig:
         )
 
     @classmethod
-    def load(cls, manager: ResourceManager | None = None) -> "PingAnalyzerConfig":
-        """Load the effective config: baked default vs. on-disk file, higher version wins."""
-        manager = manager or resource_manager
+    def load(cls, path: Path | None = None) -> "PingAnalyzerConfig":
+        """Load the effective config: baked default vs. file at ``path``, higher version wins."""
         default = cls.baked_default()
-        path = manager.resolve_resource_path("ping_analyzer")
-        if path is None:
+        if path is None or not path.exists():
             return default
         try:
             override = cls.from_config(load_config(path))
         except Exception:  # noqa: BLE001 - malformed file -> fall back to baked
             return default
         # Higher version wins; ties go to the on-disk override.
-        if version_ge(version_tuple(override.version), version_tuple(default.version)):
+        override_ver = VersionTuple.parse(override.version)
+        default_ver = VersionTuple.parse(default.version)
+        if override_ver is not None and default_ver is not None and override_ver >= default_ver:
             return override
         return default

@@ -71,6 +71,11 @@ class AppActions:
         self.test_download.triggered.connect(self._test_download)
         self.test_failure = QAction("Test Failure", window)
         self.test_failure.triggered.connect(self._test_failure)
+        # Force the scan engine's resource load to fail (test network/missing
+        # resource failure modes without touching the network or disk).
+        self.test_fail_load = QAction("Force Resource Load Failure", window)
+        self.test_fail_load.setCheckable(True)
+        self.test_fail_load.toggled.connect(engine.set_simulate_load_failure)
 
         # Mock-download simulation state.
         self._dl_timer: QTimer | None = None

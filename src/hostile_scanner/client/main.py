@@ -89,9 +89,13 @@ def main() -> int:
 
     window.show()
 
+    # Report scan-engine start failures (e.g. resources not downloaded) as a
+    # pinned error on the status toast.
+    toast = window.status_toast
+    engine.failed.connect(lambda reason: toast.show_message(reason, error=True))
+
     # Check for and download resource updates in the background, reporting to the
     # status toast. Aborts on the first download failure.
-    toast = window.status_toast
     updater = ResourceUpdater()
     updater.status.connect(toast.show_message)
     updater.progress.connect(

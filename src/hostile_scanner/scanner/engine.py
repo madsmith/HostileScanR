@@ -23,11 +23,13 @@ from typing import Any
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from hostile_scanner.analyzer import PingAnalyzer, PingAnalyzerConfig
 from hostile_scanner.config import AppSettings
 from hostile_scanner.scanner.camera import Camera
 from hostile_scanner.scanner.detector import Detector
-from hostile_scanner.scanner.ping_analyzer import PingAnalyzer
+from hostile_scanner.scanner.errors import ResourceLoadError
 from hostile_scanner.scanner.reader import ScanReader
+from hostile_scanner.scanner.resources import ResourceManager, resource_manager
 from hostile_scanner.scanner.scan_display import ScanDisplay
 from hostile_scanner.scanner.tracker import ObjectTracker
 
@@ -40,20 +42,29 @@ class ScannerEngine(QObject):
     """Start/stoppable orchestrator for the active-scan pipeline (no-op scaffold)."""
 
     running_changed = Signal(bool)
+    failed = Signal(str)  # start-up failure reason (e.g. resources unavailable)
     # TODO: scan_updated = Signal(object)  # emit results for HUD/status display.
 
-    def __init__(self, settings: AppSettings, parent: QObject | None = None) -> None:
+    def __init__(
+        self,
+        settings: AppSettings,
+        manager: ResourceManager | None = None,
+        parent: QObject | None = None,
+    ) -> None:
         super().__init__(parent)
         self._settings = settings
+        self._manager = manager or resource_manager
         self._running = False
+        self._simulate_load_failure = False
 
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
 
-        # Placeholder pipeline components (not yet ported).
+        # Pipeline components. The detector/reader require their resources; the
+        # ping analyzer builds its lookup table from the (offline-capable) config.
         self._camera = Camera()
-        self._detector = Detector()
-        self._reader = ScanReader()
+        self._detector = Detector(self._manager)
+        self._reader = ScanReader(self._manager)
         self._tracker = ObjectTracker()
         self._analyzer = PingAnalyzer()
         self._display = ScanDisplay()
@@ -71,14 +82,35 @@ class ScannerEngine(QObject):
         else:
             self.stop()
 
+    def set_simulate_load_failure(self, enabled: bool) -> None:
+        """Test hook: force the next start() to fail loading resources."""
+        self._simulate_load_failure = bool(enabled)
+
     def start(self) -> None:
         if self._running:
             return
-        # TODO: load models (scanner.resources), build Camera for
-        # settings.capture_monitor, and show an Overlay on settings.overlay_monitor.
+        try:
+            self._load_resources()
+        except ResourceLoadError as exc:
+            # Could not start: report the reason and revert the UI toggle.
+            self.failed.emit(str(exc))
+            self.running_changed.emit(False)
+            return
+
+        # TODO: build Camera for settings.capture_monitor and show an Overlay on
+        # settings.overlay_monitor.
         self._running = True
         self._timer.start(int(1000 / _DEFAULT_FPS))
         self.running_changed.emit(True)
+
+    def _load_resources(self) -> None:
+        """Load everything scanning needs; raise ResourceLoadError if unavailable."""
+        if self._simulate_load_failure:
+            raise ResourceLoadError("Simulated resource load failure (test mode).")
+        self._detector.load()
+        self._reader.load()
+        ping_config = PingAnalyzerConfig.load(self._manager.resolve_resource_path("ping_analyzer"))
+        self._analyzer.load(ping_config)
 
     def stop(self) -> None:
         if not self._running:

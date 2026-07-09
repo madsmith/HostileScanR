@@ -27,29 +27,12 @@ from pathlib import Path
 from PySide6.QtCore import QStandardPaths
 
 from hostile_scanner.config import load_config
+from hostile_scanner.utils.versions import VersionTuple
 
 # Known manifest location (the manifest sits at the served resources root).
 DEFAULT_MANIFEST_URL = "https://hostiletarget.bitforged.com/resources/manifest.json"
 
 _INSTALLED_FILE = "installed.json"
-
-
-def version_tuple(value) -> tuple[int, ...] | None:
-    """Parse a dotted version ('1.0.0') into a comparable tuple, or None."""
-    try:
-        return tuple(int(part) for part in str(value).split("."))
-    except (TypeError, ValueError):
-        return None
-
-
-def version_ge(a: tuple[int, ...] | None, b: tuple[int, ...] | None) -> bool:
-    """Return True if version a >= b (zero-padded to equal length)."""
-    if a is None or b is None:
-        return False
-    width = max(len(a), len(b))
-    a = a + (0,) * (width - len(a))
-    b = b + (0,) * (width - len(b))
-    return a >= b
 
 
 @dataclass(frozen=True)
@@ -149,9 +132,9 @@ class ResourceManager:
             if local is None:
                 return entry
             local_ver = self._local_file_version(local, spec.version_key)
-            manifest_ver = version_tuple(entry.get("version"))
+            manifest_ver = VersionTuple.parse(entry.get("version"))
             # Preserve an equal/newer/custom local version.
-            if version_ge(local_ver, manifest_ver):
+            if local_ver is not None and manifest_ver is not None and local_ver >= manifest_ver:
                 return None
             return entry
 
@@ -162,14 +145,14 @@ class ResourceManager:
         return entry
 
     @staticmethod
-    def _local_file_version(path: Path, key: tuple[str, ...]) -> tuple[int, ...] | None:
+    def _local_file_version(path: Path, key: tuple[str, ...]) -> VersionTuple | None:
         if not key:
             return None
         try:
             config = load_config(path)
         except Exception:  # noqa: BLE001 - malformed/unreadable file -> no version
             return None
-        return version_tuple(config.get(".".join(key)))
+        return VersionTuple.parse(config.get(".".join(key)))
 
 
 # Module-level default used across the app (tests may inject their own).
