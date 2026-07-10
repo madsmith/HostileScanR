@@ -40,7 +40,7 @@ from hostile_scanner.config import AppSettings
 from hostile_scanner.scanner import ScannerEngine
 from hostile_scanner.scanner.updater import ResourceUpdater
 from hostile_scanner.ui import TrayIcon
-from hostile_scanner.utils.logbus import setup_logging
+from hostile_scanner.utils.logbus import level_from_name, setup_logging
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +71,8 @@ def main() -> int:
     # Keep the app alive when the main window is hidden/closed to the tray.
     app.setQuitOnLastWindowClosed(False)
 
-    setup_logging()
+    settings = AppSettings()
+    setup_logging(level_from_name(settings.log_level))
     logger.info("HostileScanR %s started", __version__)
 
     if not QSystemTrayIcon.isSystemTrayAvailable():
@@ -82,7 +83,6 @@ def main() -> int:
         )
         return 1
 
-    settings = AppSettings()
     engine = ScannerEngine(settings)
 
     window = MainWindow(settings, engine)

@@ -24,6 +24,8 @@ class FakeSettings:
     overlay_monitor = 1
     fps = 4.0
     confidence = 0.5
+    device = "auto"
+    profiler_enabled = False
 
 
 class FakeYolo:
@@ -49,9 +51,13 @@ class FakeCRNN:
 def fake_models(monkeypatch):
     # Avoid loading real models (and the torch/ultralytics stack) during
     # start-lifecycle tests. Presence checks still gate on the dummy files.
-    monkeypatch.setattr(detector_mod, "_build_detector_model", lambda path: FakeYolo(path))
     monkeypatch.setattr(
-        reader_mod, "_build_reader_model", lambda path: (FakeCRNN(path), None, "cpu")
+        detector_mod, "_build_detector_model", lambda path, device=None: FakeYolo(path)
+    )
+    monkeypatch.setattr(
+        reader_mod,
+        "_build_reader_model",
+        lambda path, device=None: (FakeCRNN(path), None, "cpu"),
     )
 
 

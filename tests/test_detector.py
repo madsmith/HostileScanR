@@ -7,11 +7,13 @@ import math
 import numpy as np
 import pytest
 
+from hostile_scanner.scanner import detector as detector_mod
 from hostile_scanner.scanner.detector import (
     Detector,
     _convert_to_bounding_box,
     _normalize_whr,
 )
+from hostile_scanner.scanner.resources import ResourceManager
 
 
 class FakeTensor:
@@ -110,3 +112,21 @@ def test_detect_skips_result_without_obb():
     result = FakeResult(names={0: "Ping - Scan"}, obb=None)
     det = _detector_with([result])
     assert det.detect(_frame(), 0.5) == []
+
+
+def test_load_passes_device_override(monkeypatch, tmp_path):
+    captured: dict = {}
+
+    def fake_build(path, device=None):
+        captured["device"] = device
+        return object()
+
+    monkeypatch.setattr(detector_mod, "_build_detector_model", fake_build)
+
+    manager = ResourceManager(root=tmp_path)
+    path = manager.resource_path("scanner")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x")
+
+    Detector(manager, device="cpu").load()
+    assert captured["device"] == "cpu"

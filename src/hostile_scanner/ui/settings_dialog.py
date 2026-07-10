@@ -9,6 +9,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
@@ -17,6 +19,10 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from hostile_scanner.utils.logbus import LOG_LEVELS, set_log_level
+
+_DEVICES = ("auto", "cuda", "mps", "cpu")
 
 if TYPE_CHECKING:
     from hostile_scanner.config import AppSettings
@@ -39,6 +45,7 @@ class SettingsDialog(QDialog):
 
         tabs = QTabWidget()
         tabs.addTab(self._build_general_tab(), "General")
+        tabs.addTab(self._build_advanced_tab(), "Advanced")
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
@@ -71,11 +78,40 @@ class SettingsDialog(QDialog):
 
         return tab
 
+    def _build_advanced_tab(self) -> QWidget:
+        tab = QWidget()
+        form = QFormLayout(tab)
+
+        self._profiler = QCheckBox("Enable per-stage profiling")
+        self._profiler.setChecked(self._settings.profiler_enabled)
+        form.addRow("Profiler", self._profiler)
+
+        self._log_level = QComboBox()
+        self._log_level.addItems(LOG_LEVELS)
+        self._log_level.setCurrentText(self._settings.log_level)
+        form.addRow("Log level", self._log_level)
+
+        self._device = QComboBox()
+        self._device.addItems(_DEVICES)
+        self._device.setCurrentText(self._settings.device)
+        # Device applies on the next scan start (models are loaded once).
+        form.addRow("Device (restart scan)", self._device)
+
+        return tab
+
     # ===== lifecycle =====
     def accept(self) -> None:
+        # General (applies live).
         self._settings.fps = self._fps.value()
         self._settings.confidence = self._confidence.value()
-        # Apply live to the running engine (no-op when stopped).
         self._engine.set_fps(self._settings.fps)
         self._engine.set_confidence(self._settings.confidence)
+
+        # Advanced.
+        self._settings.profiler_enabled = self._profiler.isChecked()
+        self._settings.log_level = self._log_level.currentText()
+        self._settings.device = self._device.currentText()
+        self._engine.enable_profiler(self._settings.profiler_enabled)
+        set_log_level(self._settings.log_level)
+
         super().accept()

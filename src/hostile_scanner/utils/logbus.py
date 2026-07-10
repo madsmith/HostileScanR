@@ -23,6 +23,20 @@ _CAPACITY = 5000
 _FORMAT = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
 _DATEFMT = "%H:%M:%S"
 
+# Log levels offered in the UI, in order.
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+
+
+def level_from_name(name: str) -> int:
+    """Map a level name (e.g. "DEBUG") to its logging int; INFO if unknown."""
+    level = logging.getLevelName(str(name).upper())
+    return level if isinstance(level, int) else logging.INFO
+
+
+def set_log_level(name: str) -> None:
+    """Set the app logger's level from a level name."""
+    logging.getLogger("hostile_scanner").setLevel(level_from_name(name))
+
 
 class LogBus(QObject):
     """Holds a bounded buffer of formatted log lines and emits each new line."""

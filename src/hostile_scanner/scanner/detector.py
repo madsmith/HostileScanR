@@ -32,13 +32,13 @@ _RESOURCE = "scanner"
 _DISPLAY = "Scanner model"
 
 
-def _build_detector_model(path: Path) -> Any:
-    """Load the YOLO OBB model from ``path`` onto the best available device.
+def _build_detector_model(path: Path, device: str | None = None) -> Any:
+    """Load the YOLO OBB model from ``path`` onto the resolved device.
 
     Isolated as a module-level seam so tests can substitute a fake model.
     """
     logger.debug("Loading detector model from %s", path)
-    device = resolve_device()
+    device = resolve_device(device)
     model = YOLO(str(path), task="obb").to(device)
     logger.info("Detector model loaded on device '%s'", device)
     return model
@@ -85,8 +85,9 @@ def _convert_to_bounding_box(xywhr: Any) -> OrientedBoundingBox:
 class Detector:
     """Runs the YOLO OBB detector model over a frame."""
 
-    def __init__(self, manager: ResourceManager) -> None:
+    def __init__(self, manager: ResourceManager, device: str | None = None) -> None:
         self._manager = manager
+        self._device = device  # None/"auto" -> auto-select at load
         self._model: Any = None
 
     def load(self) -> None:
@@ -97,7 +98,7 @@ class Detector:
                 f"{_DISPLAY} is not available yet. Waiting for the download to finish."
             )
         try:
-            self._model = _build_detector_model(path)
+            self._model = _build_detector_model(path, self._device)
         except Exception as exc:  # noqa: BLE001 - surface any load failure to the UI
             raise ResourceLoadError(f"{_DISPLAY} failed to load: {exc}") from exc
 

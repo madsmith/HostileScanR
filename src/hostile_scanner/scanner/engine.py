@@ -297,6 +297,7 @@ class ScannerEngine(QObject):
             self.running_changed.emit(False)
             return
 
+        self.enable_profiler(self._settings.profiler_enabled)
         self._overlay = self._create_overlay()
         self._loop = _ScanLoop(
             settings=self._settings,
@@ -360,8 +361,9 @@ class ScannerEngine(QObject):
             from hostile_scanner.scanner.detector import Detector
             from hostile_scanner.scanner.reader import ScanReader
 
-            self._detector = Detector(self._manager)
-            self._reader = ScanReader(self._manager)
+            device = self._settings.device
+            self._detector = Detector(self._manager, device=device)
+            self._reader = ScanReader(self._manager, device=device)
 
     def _load_resources(self) -> None:
         """Load everything scanning needs; raise ResourceLoadError if unavailable."""

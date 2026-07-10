@@ -30,14 +30,14 @@ _RESOURCE = "digit_reader"
 _DISPLAY = "Digit reader model"
 
 
-def _build_reader_model(path: Path) -> tuple[Any, Any, str]:
-    """Load the CRNN model + preprocessing transform onto the best device.
+def _build_reader_model(path: Path, device: str | None = None) -> tuple[Any, Any, str]:
+    """Load the CRNN model + preprocessing transform onto the resolved device.
 
     Returns (model, transform, device). Isolated as a module-level seam so tests
     can substitute a fake model.
     """
     logger.debug("Loading reader model from %s", path)
-    device = resolve_device()
+    device = resolve_device(device)
     model = CRNNLoader.from_weights(path).to(device)
     transform = get_crnn_transform()
     logger.info("Reader model loaded on device '%s'", device)
@@ -47,8 +47,9 @@ def _build_reader_model(path: Path) -> tuple[Any, Any, str]:
 class ScanReader:
     """Reads digits from a cropped scan region using the CRNN model."""
 
-    def __init__(self, manager: ResourceManager) -> None:
+    def __init__(self, manager: ResourceManager, device: str | None = None) -> None:
         self._manager = manager
+        self._device_override = device  # None/"auto" -> auto-select at load
         self._model: Any = None
         self._transforms: Any = None
         self._vocabulary: str | None = None
@@ -62,7 +63,9 @@ class ScanReader:
                 f"{_DISPLAY} is not available yet. Waiting for the download to finish."
             )
         try:
-            self._model, self._transforms, self._device = _build_reader_model(path)
+            self._model, self._transforms, self._device = _build_reader_model(
+                path, self._device_override
+            )
         except Exception as exc:  # noqa: BLE001 - surface any load failure to the UI
             raise ResourceLoadError(f"{_DISPLAY} failed to load: {exc}") from exc
 
