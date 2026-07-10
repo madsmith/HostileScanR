@@ -61,6 +61,26 @@ _PACE_CHUNK_MS = 20
 _PING_SCAN_LABEL = "Ping - Scan"
 _RS_VALUE_RE = re.compile(r"^\d{1,3}(,\d{3})*$")
 
+# A tracked object must persist this long before it counts as a genuinely new
+# detection (suppresses transient false positives). From active_scanner.run_app.
+_NEW_DETECTION_PERSISTENCE_S = 0.3
+
+
+def _is_new_persistent(obj, metadata) -> bool:
+    """True if `obj` is a newly-seen object that has persisted and not been logged.
+
+    Ported from active_scanner.run_app.criteria_new_persistent: the object must
+    have existed for at least _NEW_DETECTION_PERSISTENCE_S and not been processed
+    since it was last modified.
+    """
+    now = time.time()
+    time_updated = metadata.get("time_updated")
+    time_processed = metadata.get("time_processed", 0)
+    last_modify_time = time_updated or obj.time_detected
+    if now - last_modify_time < _NEW_DETECTION_PERSISTENCE_S:
+        return False
+    return time_processed <= last_modify_time
+
 
 class _ScanLoop(QThread):
     """Runs the per-frame scan pipeline on a worker thread until interrupted."""
@@ -126,6 +146,9 @@ class _ScanLoop(QThread):
             with Profiler("process_ping_scans"):
                 self._process_ping_scans(tracked, frame)
 
+            with Profiler("new_detections"):
+                self._log_new_detections()
+
             self._display.tick()
             # Hand the HUD text to the UI thread (queued) to draw on the overlay.
             self.hud_updated.emit(self._display.hud_text())
@@ -167,6 +190,16 @@ class _ScanLoop(QThread):
 
             if text != previous_text:
                 self._tracker.set_metadata(obj.id, "time_changed", time.time())
+
+    def _log_new_detections(self) -> None:
+        # Log each monitored object once, shortly after it first appears (the
+        # persistence filter suppresses transient false detections). Marking
+        # time_processed retires the detection so it isn't logged again next frame.
+        # Ported from active_scanner.run_app's new-detection handling.
+        for detection in self._tracker.query(_is_new_persistent):
+            if detection.label == _PING_SCAN_LABEL:
+                logger.info("Detected new object: %s", detection)
+            self._tracker.set_metadata(detection.id, "time_processed", time.time())
 
     def _pace(self, tick_start: float) -> None:
         deadline = tick_start + 1.0 / max(0.1, self._fps)

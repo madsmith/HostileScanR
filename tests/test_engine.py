@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import logging
+import time
+
 import numpy as np
 import pytest
 
@@ -9,10 +12,10 @@ from hostile_scanner.analyzer import PingUnknown
 from hostile_scanner.scanner import detector as detector_mod
 from hostile_scanner.scanner import engine as engine_mod
 from hostile_scanner.scanner import reader as reader_mod
-from hostile_scanner.scanner.engine import ScannerEngine, _ScanLoop
+from hostile_scanner.scanner.engine import ScannerEngine, _ScanLoop, _is_new_persistent
 from hostile_scanner.scanner.resources import ResourceManager
 from hostile_scanner.scanner.tracker import ObjectTracker
-from hostile_scanner.scanner.types import TrackedObject
+from hostile_scanner.scanner.types import DetectedObject, TrackedObject
 from hostile_scanner.utils.geometry import OrientedBoundingBox
 
 
@@ -294,6 +297,58 @@ def test_process_ping_scans_invalid_text_is_unknown(qapp):
     ping, confidence = display.updates[0]
     assert isinstance(ping, PingUnknown)
     assert confidence == 0.5
+
+
+def test_is_new_persistent_true_for_aged_unprocessed_object():
+    obj = _tracked("Ping - Scan")  # time_detected = 0.0 (well in the past)
+    assert _is_new_persistent(obj, {}) is True
+
+
+def test_is_new_persistent_false_when_fresh():
+    obj = _tracked("Ping - Scan")
+    obj.time_detected = time.time()  # just appeared -> not yet persistent
+    assert _is_new_persistent(obj, {}) is False
+
+
+def test_is_new_persistent_false_once_processed():
+    obj = _tracked("Ping - Scan")
+    assert _is_new_persistent(obj, {"time_processed": time.time()}) is False
+
+
+def test_log_new_detections_logs_ping_scan_once(qapp, manager, caplog):
+    eng = make_engine(manager)
+    eng._ensure_components()
+    loop = make_loop(eng)
+    tracker = loop._tracker
+
+    obb = OrientedBoundingBox(50, 50, 40, 16, 0.0)
+    tracked = tracker.update([DetectedObject("Ping - Scan", 0.9, obb)])
+    tracked[0].time_detected = 0.0  # make it persistent
+
+    with caplog.at_level(logging.INFO, logger="hostile_scanner.scanner.engine"):
+        loop._log_new_detections()
+    assert sum("Detected new object" in r.message for r in caplog.records) == 1
+
+    # Marked processed -> not logged again on the next frame.
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="hostile_scanner.scanner.engine"):
+        loop._log_new_detections()
+    assert not any("Detected new object" in r.message for r in caplog.records)
+
+
+def test_log_new_detections_ignores_other_labels(qapp, manager, caplog):
+    eng = make_engine(manager)
+    eng._ensure_components()
+    loop = make_loop(eng)
+    tracker = loop._tracker
+
+    obb = OrientedBoundingBox(50, 50, 40, 16, 0.0)
+    tracked = tracker.update([DetectedObject("Ping - Ship", 0.9, obb)])
+    tracked[0].time_detected = 0.0
+
+    with caplog.at_level(logging.INFO, logger="hostile_scanner.scanner.engine"):
+        loop._log_new_detections()
+    assert not any("Detected new object" in r.message for r in caplog.records)
 
 
 class FakeOverlay:
