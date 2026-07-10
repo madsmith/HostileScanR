@@ -12,11 +12,18 @@ class Overlay(QWidget):
 
     def __init__(self) -> None:
         super().__init__()
+        # A click-through HUD: never take focus or activation. Without this,
+        # showing the overlay deactivates whatever window was active (e.g. the
+        # main window), which pauses the focus-gated logo animation.
         self.setWindowFlags(
-            Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint | Qt.Tool
+            Qt.WindowStaysOnTopHint
+            | Qt.FramelessWindowHint
+            | Qt.Tool
+            | Qt.WindowDoesNotAcceptFocus
         )
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
 
         self._drawables: list[Drawable] = []
 
