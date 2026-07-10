@@ -91,9 +91,9 @@ class AppActions:
         return action
 
     def _init_settings_action(self) -> QAction:
-        # Full configuration dialog — placeholder until the settings UI exists.
+        # Full configuration dialog (fps, confidence, capture, dev).
         action = QAction("Settings...", self._window)
-        action.setEnabled(False)
+        action.triggered.connect(self._show_settings)
         return action
 
     def _init_show_log_action(self) -> QAction:
@@ -287,4 +287,11 @@ class AppActions:
         from hostile_scanner.ui.configure_displays import ConfigureDisplaysDialog
 
         dialog = ConfigureDisplaysDialog(self._settings, self._window)
+        dialog.exec()
+
+    def _show_settings(self) -> None:
+        # Lazy import for the same actions -> ui -> actions cycle reason.
+        from hostile_scanner.ui.settings_dialog import SettingsDialog
+
+        dialog = SettingsDialog(self._settings, self._engine, self._window)
         dialog.exec()

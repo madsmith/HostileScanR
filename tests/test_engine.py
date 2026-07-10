@@ -22,6 +22,8 @@ from hostile_scanner.utils.geometry import OrientedBoundingBox
 class FakeSettings:
     capture_monitor = 1
     overlay_monitor = 1
+    fps = 4.0
+    confidence = 0.5
 
 
 class FakeYolo:
@@ -99,6 +101,7 @@ def make_loop(eng: ScannerEngine, fps: float = 4.0) -> _ScanLoop:
         analyzer=eng._analyzer,
         display=eng._display,
         fps=fps,
+        confidence=0.5,
     )
 
 
@@ -182,6 +185,18 @@ def test_set_fps_while_stopped(qapp, manager):
     assert eng._loop is None
 
 
+def test_set_confidence_applies_live(qapp, manager, fake_camera):
+    _install_models(manager, "scanner", "digit_reader")
+    eng = make_engine(manager)
+    eng.start()
+
+    eng.set_confidence(0.8)
+
+    assert eng._confidence == 0.8
+    assert eng._loop is not None and eng._loop._confidence == 0.8
+    eng.stop()
+
+
 def test_start_and_stop_are_idempotent(qapp, manager, fake_camera):
     _install_models(manager, "scanner", "digit_reader")
     eng = make_engine(manager)
@@ -251,6 +266,7 @@ def _ping_loop(reader, analyzer, display) -> _ScanLoop:
         analyzer=analyzer,
         display=display,
         fps=4.0,
+        confidence=0.5,
     )
 
 

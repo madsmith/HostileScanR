@@ -42,10 +42,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# TODO: source fps/confidence from settings once they are added there.
-_DEFAULT_FPS = 4.0
-_DEFAULT_CONFIDENCE = 0.5
-
 # Tracker aging thresholds (from active_scanner.run_app).
 _MAX_MISSING = 3
 _MAX_UNSEEN_AGE = 0.5
@@ -99,6 +95,7 @@ class _ScanLoop(QThread):
         analyzer: PingAnalyzer,
         display: ScanDisplay,
         fps: float,
+        confidence: float,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -109,11 +106,15 @@ class _ScanLoop(QThread):
         self._analyzer = analyzer
         self._display = display
         self._fps = fps
+        self._confidence = confidence
         self.frame_count = 0
 
     def set_fps(self, fps: float) -> None:
         # Plain float assignment is atomic under the GIL; safe cross-thread.
         self._fps = max(0.1, float(fps))
+
+    def set_confidence(self, confidence: float) -> None:
+        self._confidence = max(0.0, min(1.0, float(confidence)))
 
     def run(self) -> None:  # executes on the worker thread
         try:
@@ -138,7 +139,7 @@ class _ScanLoop(QThread):
                 Profiler.dump()
 
             with Profiler("process_frame"):
-                detections = self._detector.detect(frame, _DEFAULT_CONFIDENCE)
+                detections = self._detector.detect(frame, self._confidence)
 
             with Profiler("track_objects"):
                 tracked = self._tracker.update(detections)
@@ -231,7 +232,8 @@ class ScannerEngine(QObject):
         self._manager = manager or resource_manager
         self._running = False
         self._simulate_load_failure = False
-        self._fps = _DEFAULT_FPS
+        self._fps = settings.fps
+        self._confidence = settings.confidence
 
         # Pipeline components. The torch-backed detector/reader are created lazily
         # at scan start (see _ensure_components); the rest are cheap to build now.
@@ -263,6 +265,12 @@ class ScannerEngine(QObject):
         self._fps = max(0.1, float(fps))
         if self._loop is not None:
             self._loop.set_fps(self._fps)
+
+    def set_confidence(self, confidence: float) -> None:
+        """Set the detector confidence threshold; applies live while running."""
+        self._confidence = max(0.0, min(1.0, float(confidence)))
+        if self._loop is not None:
+            self._loop.set_confidence(self._confidence)
 
     def enable_profiler(self, enabled: bool = True) -> None:
         """Enable/disable per-stage profiling (dumps periodically while running)."""
@@ -298,6 +306,7 @@ class ScannerEngine(QObject):
             analyzer=self._analyzer,
             display=self._display,
             fps=self._fps,
+            confidence=self._confidence,
         )
         # Queued (worker -> UI thread): build + paint the overlay on the UI thread.
         self._loop.hud_updated.connect(self._on_hud_updated)
