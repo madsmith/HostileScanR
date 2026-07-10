@@ -18,6 +18,7 @@ from hostile_scanner.utils.geometry import OrientedBoundingBox
 
 class FakeSettings:
     capture_monitor = 1
+    overlay_monitor = 1
 
 
 class FakeYolo:
@@ -108,9 +109,12 @@ def test_start_runs_worker_and_stop_joins(qapp, manager, fake_camera):
     assert eng.is_running()
     assert eng._loop is not None and eng._loop.isRunning()
 
+    assert eng._overlay is not None  # HUD overlay shown while scanning
+
     eng.stop()
     assert not eng.is_running()
     assert eng._loop is None
+    assert eng._overlay is None  # overlay torn down on stop
     assert events == [True, False]
     # The worker (now joined) created a camera for the configured monitor.
     assert fake_camera.instances and fake_camera.instances[0].monitor_index == 1
@@ -290,6 +294,37 @@ def test_process_ping_scans_invalid_text_is_unknown(qapp):
     ping, confidence = display.updates[0]
     assert isinstance(ping, PingUnknown)
     assert confidence == 0.5
+
+
+class FakeOverlay:
+    def __init__(self) -> None:
+        self.drawables = None
+
+    def surface_width(self) -> int:
+        return 1920
+
+    def surface_height(self) -> int:
+        return 1080
+
+    def set_drawables(self, drawables) -> None:
+        self.drawables = drawables
+
+
+def test_on_hud_updated_sets_and_clears_drawables(qapp, manager):
+    eng = make_engine(manager)
+    eng._overlay = FakeOverlay()
+
+    eng._on_hud_updated("1,234")
+    assert eng._overlay.drawables  # text box + labeled box
+
+    eng._on_hud_updated(None)
+    assert eng._overlay.drawables == []
+
+
+def test_on_hud_updated_without_overlay_is_noop(qapp, manager):
+    eng = make_engine(manager)
+    eng._overlay = None
+    eng._on_hud_updated("1,234")  # must not raise
 
 
 def test_process_ping_scans_ignores_non_scan_labels(qapp):

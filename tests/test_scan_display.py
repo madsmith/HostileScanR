@@ -10,7 +10,7 @@ from hostile_scanner.analyzer import (
     PingPrediction,
     PingUnknown,
 )
-from hostile_scanner.scanner.scan_display import ScanDisplay
+from hostile_scanner.scanner.scan_display import ScanDisplay, build_hud_drawables
 from hostile_scanner.ui.components import LabeledBox, TextBox
 
 
@@ -96,6 +96,25 @@ def test_different_value_promotes_stronger_read():
     display.update_prediction(_result(9999, (1, "Bexalite")), 0.8)
     assert display.current_scan.rs_value == 9999
     assert display.confidence == pytest.approx(0.8)
+
+
+def test_hud_text_none_below_threshold():
+    display = ScanDisplay()
+    display.update_prediction(_result(1234, (1, "Quantanium")), 0.3)
+    assert display.hud_text() is None
+
+
+def test_hud_text_returns_render_above_threshold():
+    display = ScanDisplay()
+    display.update_prediction(_result(1234, (1, "Quantanium")), 0.95)
+    assert display.hud_text() == "Quantanium"
+
+
+def test_build_hud_drawables_returns_text_and_box(qapp):
+    drawables = build_hud_drawables("1,234", 1920, 1080)
+    kinds = {type(d) for d in drawables}
+    assert TextBox in kinds
+    assert LabeledBox in kinds
 
 
 def test_draw_hud_below_threshold_draws_nothing(qapp):

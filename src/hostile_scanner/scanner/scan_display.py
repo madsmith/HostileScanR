@@ -136,52 +136,25 @@ class ScanDisplay:
                 self._confidence,
             )
 
+    def hud_text(self) -> str | None:
+        """The scan text to display, or None if not confident enough.
+
+        Reads the scan/confidence state, so call it on the thread that owns the
+        display (the scan worker); hand the result to build_hud_drawables on the
+        UI thread. This split keeps Qt font work off the worker thread.
+        """
+        if self.current_scan is None or self._confidence < self._confidence_threshold:
+            return None
+        return self._render_ping()
+
     def draw_hud(self, surface: DrawableSurface) -> None:
         """Render the current scan into the surface, if confident enough."""
-        if self.current_scan is None or self._confidence < self._confidence_threshold:
+        text = self.hud_text()
+        if text is None:
             logger.debug("Prediction: Not enough confidence to display scan")
             return
-
-        # Imported here rather than at module load: the ui package eagerly pulls
-        # in the tray -> actions -> scanner chain, so a top-level ui import from
-        # inside the scanner package would be circular.
-        from hostile_scanner.ui.components import LabeledBox, TextBox
-
-        margin = (24, 14)
-        min_bbox = (200, 60)
-
-        width = surface.surface_width()
-        height = surface.surface_height()
-
-        center_x = width // 2
-        center_y = height // 8
-
-        display_text = self._render_ping()
-        logger.debug("Rendering scan: %s", display_text)
-
-        text_box = TextBox(
-            x=center_x,
-            y=center_y,
-            text=display_text,
-            anchor="center",
-            font_size=28,
-            font_color=(230, 230, 230, 200),
-        )
-
-        bbox_width = max(text_box.width() + margin[0] * 2, min_bbox[0])
-        bbox_height = max(text_box.height() + margin[1] * 2, min_bbox[1])
-
-        bounding_box = LabeledBox(
-            x1=center_x - bbox_width // 2,
-            y1=center_y - bbox_height // 2,
-            x2=center_x + bbox_width // 2,
-            y2=center_y + bbox_height // 2,
-            label="RS Scan Result",
-            label_color=(20, 20, 20, 255),
-        )
-
-        surface.add_drawable(text_box)
-        surface.add_drawable(bounding_box)
+        for drawable in build_hud_drawables(text, surface.surface_width(), surface.surface_height()):
+            surface.add_drawable(drawable)
 
     def _render_ping(self) -> str:
         if self.current_scan is None:
@@ -191,3 +164,45 @@ class ScanDisplay:
         for alternate in self.current_scan.alternates or []:
             lines.append(f"  or {alternate}")
         return "\n".join(lines)
+
+
+def build_hud_drawables(text: str, width: int, height: int) -> list:
+    """Build the HUD drawables (a labeled text box) for ``text``.
+
+    Centered horizontally and near the top of a width x height surface. Uses Qt
+    font metrics, so call it on the UI thread only.
+    """
+    # Imported here rather than at module load: the ui package eagerly pulls in
+    # the tray -> actions -> scanner chain, so a top-level ui import from inside
+    # the scanner package would be circular.
+    from hostile_scanner.ui.components import LabeledBox, TextBox
+
+    margin = (24, 14)
+    min_bbox = (200, 60)
+
+    center_x = width // 2
+    center_y = height // 8
+
+    logger.debug("Rendering scan: %s", text)
+    text_box = TextBox(
+        x=center_x,
+        y=center_y,
+        text=text,
+        anchor="center",
+        font_size=28,
+        font_color=(230, 230, 230, 200),
+    )
+
+    bbox_width = max(text_box.width() + margin[0] * 2, min_bbox[0])
+    bbox_height = max(text_box.height() + margin[1] * 2, min_bbox[1])
+
+    bounding_box = LabeledBox(
+        x1=center_x - bbox_width // 2,
+        y1=center_y - bbox_height // 2,
+        x2=center_x + bbox_width // 2,
+        y2=center_y + bbox_height // 2,
+        label="RS Scan Result",
+        label_color=(20, 20, 20, 255),
+    )
+
+    return [text_box, bounding_box]

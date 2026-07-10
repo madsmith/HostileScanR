@@ -29,7 +29,7 @@ from hostile_scanner.config import AppSettings
 from hostile_scanner.scanner.crop import crop_frame
 from hostile_scanner.scanner.errors import ResourceLoadError
 from hostile_scanner.scanner.resources import ResourceManager, resource_manager
-from hostile_scanner.scanner.scan_display import ScanDisplay
+from hostile_scanner.scanner.scan_display import ScanDisplay, build_hud_drawables
 from hostile_scanner.scanner.tracker import ObjectTracker
 from hostile_scanner.utils.debug.profiler import Profiler
 from hostile_scanner.utils.rate_limiter import RateLimiters
@@ -64,6 +64,10 @@ _RS_VALUE_RE = re.compile(r"^\d{1,3}(,\d{3})*$")
 
 class _ScanLoop(QThread):
     """Runs the per-frame scan pipeline on a worker thread until interrupted."""
+
+    # HUD text (str) or None (hide), emitted each frame. Delivered to the UI
+    # thread via a queued connection, where the overlay is built and painted.
+    hud_updated = Signal(object)
 
     def __init__(
         self,
@@ -123,7 +127,8 @@ class _ScanLoop(QThread):
                 self._process_ping_scans(tracked, frame)
 
             self._display.tick()
-            # TODO: draw the HUD to an overlay + push detection drawables.
+            # Hand the HUD text to the UI thread (queued) to draw on the overlay.
+            self.hud_updated.emit(self._display.hud_text())
 
             self._tracker.expire_missing(_MAX_MISSING)
             self._tracker.expire_not_seen(_MAX_UNSEEN_AGE)
@@ -204,6 +209,8 @@ class ScannerEngine(QObject):
         self._display = ScanDisplay()
 
         self._loop: _ScanLoop | None = None
+        # Transparent HUD overlay, created on start() and torn down on stop().
+        self._overlay: Any = None
 
     def is_running(self) -> bool:
         return self._running
@@ -249,7 +256,7 @@ class ScannerEngine(QObject):
             self.running_changed.emit(False)
             return
 
-        # TODO: show an Overlay on settings.overlay_monitor.
+        self._overlay = self._create_overlay()
         self._loop = _ScanLoop(
             settings=self._settings,
             detector=self._detector,
@@ -259,10 +266,46 @@ class ScannerEngine(QObject):
             display=self._display,
             fps=self._fps,
         )
+        # Queued (worker -> UI thread): build + paint the overlay on the UI thread.
+        self._loop.hud_updated.connect(self._on_hud_updated)
         self._running = True
         self._loop.start()
         logger.info("Scanning started on capture monitor %d", self._settings.capture_monitor)
         self.running_changed.emit(True)
+
+    def _create_overlay(self) -> Any:
+        """Create and show a transparent HUD overlay on the overlay monitor."""
+        # Lazy import: importing the ui package at module load would be circular
+        # (ui -> tray -> actions -> scanner -> engine).
+        from PySide6.QtGui import QGuiApplication
+
+        from hostile_scanner.ui.overlay import Overlay
+
+        screens = QGuiApplication.screens()
+        index = self._settings.overlay_monitor - 1
+        screen = screens[index] if 0 <= index < len(screens) else QGuiApplication.primaryScreen()
+
+        overlay = Overlay()
+        overlay.showOnScreen(screen)
+        return overlay
+
+    def _on_hud_updated(self, text: Any) -> None:
+        """Build the HUD drawables and paint them on the overlay (UI thread)."""
+        if self._overlay is None:
+            return
+        if text:
+            drawables = build_hud_drawables(
+                text, self._overlay.surface_width(), self._overlay.surface_height()
+            )
+        else:
+            drawables = []
+        self._overlay.set_drawables(drawables)
+
+    def _teardown_overlay(self) -> None:
+        if self._overlay is not None:
+            self._overlay.hide()
+            self._overlay.deleteLater()
+            self._overlay = None
 
     def _ensure_components(self) -> None:
         """Create the torch-backed detector/reader, importing them lazily.
@@ -291,11 +334,11 @@ class ScannerEngine(QObject):
     def stop(self) -> None:
         if not self._running:
             return
-        # TODO: hide overlay/preview.
         if self._loop is not None:
             self._loop.requestInterruption()
             self._loop.wait(3000)
             self._loop = None
+        self._teardown_overlay()
         self._running = False
         logger.info("Scanning stopped")
         self.running_changed.emit(False)
