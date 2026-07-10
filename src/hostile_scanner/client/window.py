@@ -70,6 +70,10 @@ class MainWindow(QMainWindow):
         scanner_menu = bar.addMenu("Scanner")
         scanner_menu.addAction(actions.scanning)
 
+        # Double-clicking the animation canvas toggles scanning, going through the
+        # same checkable action as the menu (so state stays in sync).
+        self._canvas.doubleClicked.connect(actions.scanning.toggle)
+
         test_menu = bar.addMenu("Test")
         test_menu.addAction(actions.test_message)
         test_menu.addAction(actions.test_download)

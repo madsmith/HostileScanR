@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from typing import Sequence
 
-from PySide6.QtCore import QEvent, QRectF, Qt, QTimer
+from PySide6.QtCore import QEvent, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QPaintEvent, QPainter
 from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import QScreen
@@ -12,6 +12,9 @@ from .components.base import AnimatedDrawable, Drawable
 
 
 class CanvasWindow(QWidget):
+    # Emitted on a left-button double-click anywhere on the canvas.
+    doubleClicked = Signal()
+
     def __init__(
         self,
         title: str = "Canvas",
@@ -141,6 +144,11 @@ class CanvasWindow(QWidget):
         self._resume_timer_on_focus = False
         self._last_tick = time.perf_counter()
         self._timer.start(self._timer_interval_ms)
+
+    def mouseDoubleClickEvent(self, event) -> None:  # type: ignore[override]
+        if event.button() == Qt.LeftButton:
+            self.doubleClicked.emit()
+        super().mouseDoubleClickEvent(event)
 
     def focusInEvent(self, event) -> None:  # type: ignore[override]
         if self._pause_animation_when_unfocused:

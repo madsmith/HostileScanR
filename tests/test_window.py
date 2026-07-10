@@ -1,0 +1,65 @@
+"""Tests for MainWindow / canvas double-click-to-toggle-scanning wiring."""
+
+from __future__ import annotations
+
+import pytest
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtWidgets import QApplication
+
+from hostile_scanner.actions import AppActions
+from hostile_scanner.client.window import MainWindow
+from hostile_scanner.config import AppSettings
+from hostile_scanner.scanner import ScannerEngine
+from hostile_scanner.scanner.resources import ResourceManager
+from hostile_scanner.ui.canvas_window import CanvasWindow
+
+
+def _double_click(canvas: CanvasWindow, button: Qt.MouseButton = Qt.LeftButton) -> None:
+    event = QMouseEvent(
+        QEvent.Type.MouseButtonDblClick,
+        QPointF(1.0, 1.0),  # local position
+        QPointF(1.0, 1.0),  # global position
+        button,
+        button,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    canvas.mouseDoubleClickEvent(event)
+
+
+def test_canvas_emits_double_clicked_on_left_button(qapp):
+    canvas = CanvasWindow()
+    fired: list[bool] = []
+    canvas.doubleClicked.connect(lambda: fired.append(True))
+
+    _double_click(canvas)
+    assert fired == [True]
+
+
+def test_canvas_ignores_right_double_click(qapp):
+    canvas = CanvasWindow()
+    fired: list[bool] = []
+    canvas.doubleClicked.connect(lambda: fired.append(True))
+
+    _double_click(canvas, Qt.RightButton)
+    assert fired == []
+
+
+def test_double_click_toggles_scanning_action(qapp, monkeypatch, tmp_path):
+    settings = AppSettings()
+    engine = ScannerEngine(settings, manager=ResourceManager(root=tmp_path))
+    # Keep the toggle side-effect-free: we only care that the action flips.
+    monkeypatch.setattr(engine, "start", lambda: None)
+    monkeypatch.setattr(engine, "stop", lambda: None)
+
+    window = MainWindow(settings, engine)
+    actions = AppActions(QApplication.instance(), window, settings, engine)
+    window.install_menubar(actions)
+
+    assert not actions.scanning.isChecked()
+
+    window._canvas.doubleClicked.emit()
+    assert actions.scanning.isChecked()
+
+    window._canvas.doubleClicked.emit()
+    assert not actions.scanning.isChecked()
