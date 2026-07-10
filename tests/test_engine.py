@@ -26,6 +26,10 @@ class FakeSettings:
     confidence = 0.5
     device = "auto"
     profiler_enabled = False
+    save_digits = False
+    save_frames = False
+    save_dir = ""
+    capture_interval = 3.0
 
 
 class FakeYolo:
@@ -348,13 +352,13 @@ def test_log_new_detections_logs_ping_scan_once(qapp, manager, caplog):
     tracked[0].time_detected = 0.0  # make it persistent
 
     with caplog.at_level(logging.INFO, logger="hostile_scanner.scanner.engine"):
-        loop._log_new_detections()
+        loop._log_new_detections(_blank_frame())
     assert sum("Detected new object" in r.message for r in caplog.records) == 1
 
     # Marked processed -> not logged again on the next frame.
     caplog.clear()
     with caplog.at_level(logging.INFO, logger="hostile_scanner.scanner.engine"):
-        loop._log_new_detections()
+        loop._log_new_detections(_blank_frame())
     assert not any("Detected new object" in r.message for r in caplog.records)
 
 
@@ -369,8 +373,75 @@ def test_log_new_detections_ignores_other_labels(qapp, manager, caplog):
     tracked[0].time_detected = 0.0
 
     with caplog.at_level(logging.INFO, logger="hostile_scanner.scanner.engine"):
-        loop._log_new_detections()
+        loop._log_new_detections(_blank_frame())
     assert not any("Detected new object" in r.message for r in caplog.records)
+
+
+def _save_settings(tmp_path, *, save_digits=False, save_frames=False, capture_interval=0.0):
+    settings = FakeSettings()
+    settings.save_digits = save_digits
+    settings.save_frames = save_frames
+    settings.save_dir = str(tmp_path)
+    settings.capture_interval = capture_interval
+    return settings
+
+
+def test_process_ping_scans_saves_digit_crop(qapp, tmp_path):
+    settings = _save_settings(tmp_path, save_digits=True)
+    loop = _ScanLoop(
+        settings=settings,
+        detector=None,
+        reader=RecordingReader(("1,234", 0.9)),
+        tracker=ObjectTracker(),
+        analyzer=RecordingAnalyzer(object()),
+        display=RecordingDisplay(),
+        fps=4.0,
+        confidence=0.5,
+    )
+
+    loop._process_ping_scans([_tracked("Ping - Scan")], _blank_frame())
+
+    assert len(list((tmp_path / "digits").glob("*.png"))) == 1
+
+
+def test_saving_off_writes_nothing(qapp, tmp_path):
+    settings = _save_settings(tmp_path)  # both save modes off
+    loop = _ScanLoop(
+        settings=settings,
+        detector=None,
+        reader=RecordingReader(("1,234", 0.9)),
+        tracker=ObjectTracker(),
+        analyzer=RecordingAnalyzer(object()),
+        display=RecordingDisplay(),
+        fps=4.0,
+        confidence=0.5,
+    )
+
+    loop._process_ping_scans([_tracked("Ping - Scan")], _blank_frame())
+
+    assert not (tmp_path / "digits").exists()
+
+
+def test_log_new_detections_saves_frame(qapp, tmp_path):
+    settings = _save_settings(tmp_path, save_frames=True)
+    tracker = ObjectTracker()
+    loop = _ScanLoop(
+        settings=settings,
+        detector=None,
+        reader=None,
+        tracker=tracker,
+        analyzer=None,
+        display=None,
+        fps=4.0,
+        confidence=0.5,
+    )
+    obb = OrientedBoundingBox(50, 50, 40, 16, 0.0)
+    tracked = tracker.update([DetectedObject("Ping - Scan", 0.9, obb)])
+    tracked[0].time_detected = 0.0  # make it persistent
+
+    loop._log_new_detections(_blank_frame())
+
+    assert len(list((tmp_path / "frames").glob("*.png"))) == 1
 
 
 class FakeOverlay:

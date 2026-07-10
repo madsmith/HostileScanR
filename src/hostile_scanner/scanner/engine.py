@@ -29,6 +29,7 @@ from hostile_scanner.config import AppSettings
 from hostile_scanner.scanner.crop import crop_frame
 from hostile_scanner.scanner.errors import ResourceLoadError
 from hostile_scanner.scanner.resources import ResourceManager, resource_manager
+from hostile_scanner.scanner.saving import save_crop, save_frame
 from hostile_scanner.scanner.scan_display import ScanDisplay, build_hud_drawables
 from hostile_scanner.scanner.tracker import ObjectTracker
 from hostile_scanner.utils.debug.profiler import Profiler
@@ -107,6 +108,13 @@ class _ScanLoop(QThread):
         self._display = display
         self._fps = fps
         self._confidence = confidence
+        # Snapshot the training-capture config (read here on the UI thread; the
+        # worker then reads plain fields rather than QSettings each frame). Live
+        # changes take effect on the next scan start.
+        self._save_digits = settings.save_digits
+        self._save_frames = settings.save_frames
+        self._save_dir = settings.save_dir
+        self._capture_interval = settings.capture_interval
         self.frame_count = 0
 
     def set_fps(self, fps: float) -> None:
@@ -148,7 +156,7 @@ class _ScanLoop(QThread):
                 self._process_ping_scans(tracked, frame)
 
             with Profiler("new_detections"):
-                self._log_new_detections()
+                self._log_new_detections(frame)
 
             self._display.tick()
             # Hand the HUD text to the UI thread (queued) to draw on the overlay.
@@ -176,6 +184,7 @@ class _ScanLoop(QThread):
 
             text, confidence = self._reader.read(crop)
             self._tracker.set_metadata(obj.id, "text", text)
+            self._maybe_save_crop(obj.id, crop)
 
             try:
                 if not _RS_VALUE_RE.match(text):
@@ -192,15 +201,31 @@ class _ScanLoop(QThread):
             if text != previous_text:
                 self._tracker.set_metadata(obj.id, "time_changed", time.time())
 
-    def _log_new_detections(self) -> None:
+    def _maybe_save_crop(self, obj_id: int, crop) -> None:
+        # Save a digit crop for the reader dataset, rate-limited per object by the
+        # capture interval so we sample rather than flood.
+        if not (self._save_digits and self._save_dir):
+            return
+        last_saved = self._tracker.get_metadata(obj_id, "time_saved") or 0
+        if time.time() - last_saved < self._capture_interval:
+            return
+        save_crop(self._save_dir, crop, obj_id)
+        self._tracker.set_metadata(obj_id, "time_saved", time.time())
+
+    def _log_new_detections(self, frame) -> None:
         # Log each monitored object once, shortly after it first appears (the
         # persistence filter suppresses transient false detections). Marking
         # time_processed retires the detection so it isn't logged again next frame.
         # Ported from active_scanner.run_app's new-detection handling.
-        for detection in self._tracker.query(_is_new_persistent):
+        new_detections = self._tracker.query(_is_new_persistent)
+        for detection in new_detections:
             if detection.label == _PING_SCAN_LABEL:
                 logger.info("Detected new object: %s", detection)
             self._tracker.set_metadata(detection.id, "time_processed", time.time())
+
+        # Save the whole frame once per new-detection event (detector dataset).
+        if new_detections and self._save_frames and self._save_dir:
+            save_frame(self._save_dir, frame)
 
     def _pace(self, tick_start: float) -> None:
         deadline = tick_start + 1.0 / max(0.1, self._fps)

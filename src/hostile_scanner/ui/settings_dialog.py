@@ -14,7 +14,12 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
+    QFileDialog,
     QFormLayout,
+    QHBoxLayout,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -45,6 +50,7 @@ class SettingsDialog(QDialog):
 
         tabs = QTabWidget()
         tabs.addTab(self._build_general_tab(), "General")
+        tabs.addTab(self._build_capture_tab(), "Capture")
         tabs.addTab(self._build_advanced_tab(), "Advanced")
 
         buttons = QDialogButtonBox(
@@ -78,6 +84,45 @@ class SettingsDialog(QDialog):
 
         return tab
 
+    def _build_capture_tab(self) -> QWidget:
+        tab = QWidget()
+        form = QFormLayout(tab)
+
+        self._save_digits_cb = QCheckBox("Save digit crops (reader dataset)")
+        self._save_digits_cb.setChecked(self._settings.save_digits)
+        form.addRow("Digits", self._save_digits_cb)
+
+        self._save_frames_cb = QCheckBox("Save frames on new detection (detector dataset)")
+        self._save_frames_cb.setChecked(self._settings.save_frames)
+        form.addRow("Frames", self._save_frames_cb)
+
+        dir_row = QHBoxLayout()
+        self._save_dir_edit = QLineEdit(self._settings.save_dir)
+        self._save_dir_edit.setReadOnly(True)
+        browse = QPushButton("Browse...")
+        browse.clicked.connect(self._browse_save_dir)
+        dir_row.addWidget(self._save_dir_edit, 1)
+        dir_row.addWidget(browse)
+        dir_widget = QWidget()
+        dir_widget.setLayout(dir_row)
+        form.addRow("Save directory", dir_widget)
+
+        self._capture_interval = QDoubleSpinBox()
+        self._capture_interval.setRange(0.0, 60.0)
+        self._capture_interval.setSingleStep(0.5)
+        self._capture_interval.setDecimals(1)
+        self._capture_interval.setValue(self._settings.capture_interval)
+        form.addRow("Capture interval (s)", self._capture_interval)
+
+        return tab
+
+    def _browse_save_dir(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(
+            self, "Select capture directory", self._save_dir_edit.text()
+        )
+        if chosen:
+            self._save_dir_edit.setText(chosen)
+
     def _build_advanced_tab(self) -> QWidget:
         tab = QWidget()
         form = QFormLayout(tab)
@@ -101,11 +146,25 @@ class SettingsDialog(QDialog):
 
     # ===== lifecycle =====
     def accept(self) -> None:
+        # Saving requires an explicit directory; block the save otherwise.
+        save_dir = self._save_dir_edit.text().strip()
+        if (self._save_digits_cb.isChecked() or self._save_frames_cb.isChecked()) and not save_dir:
+            QMessageBox.warning(
+                self, "Settings", "Choose a capture directory to enable saving."
+            )
+            return
+
         # General (applies live).
         self._settings.fps = self._fps.value()
         self._settings.confidence = self._confidence.value()
         self._engine.set_fps(self._settings.fps)
         self._engine.set_confidence(self._settings.confidence)
+
+        # Capture (applies on next scan start).
+        self._settings.save_digits = self._save_digits_cb.isChecked()
+        self._settings.save_frames = self._save_frames_cb.isChecked()
+        self._settings.save_dir = save_dir
+        self._settings.capture_interval = self._capture_interval.value()
 
         # Advanced.
         self._settings.profiler_enabled = self._profiler.isChecked()
