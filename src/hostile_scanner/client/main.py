@@ -101,6 +101,9 @@ def main() -> int:
     # pinned error on the status toast.
     toast = window.status_toast
     engine.failed.connect(lambda reason: toast.show_message(reason, error=True))
+    # Explain the first-scan pause while the (torch-backed) models load. Shown
+    # synchronously before the UI thread freezes on the import.
+    engine.models_loading.connect(toast.show_blocking_message)
 
     # Check for and download resource updates in the background, reporting to the
     # status toast. Aborts on the first download failure.

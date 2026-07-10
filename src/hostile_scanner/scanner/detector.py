@@ -4,10 +4,10 @@ Ported from active_scanner.load_detector_model / process_frame. Loads an
 Ultralytics YOLO OBB model from the "scanner" resource and runs it over captured
 frames, converting oriented-bounding-box results into DetectedObject instances.
 
-torch and ultralytics are imported lazily (inside the model build), so importing
-this module — and the scanner package as a whole — does not require the heavy ML
-stack until scanning actually starts. The model is loaded on the best available
-device (see cuda_install.py for pinning the GPU-appropriate torch build).
+Importing this module pulls in torch/ultralytics, which is slow (~3s warm, ~16s
+cold). The engine therefore imports it lazily — only when scanning starts — so the
+tray stays responsive at launch. See ScannerEngine. The model is loaded on the
+best available device (see cuda_install.py for pinning the GPU torch build).
 """
 
 from __future__ import annotations
@@ -17,11 +17,14 @@ import math
 from pathlib import Path
 from typing import Any
 
+from ultralytics import YOLO
+
 from hostile_scanner.scanner.errors import ResourceLoadError
 from hostile_scanner.scanner.resources import ResourceManager
 from hostile_scanner.scanner.types import DetectedObject
 from hostile_scanner.utils.debug.profiler import Profiler
 from hostile_scanner.utils.geometry import OrientedBoundingBox
+from hostile_scanner.utils.torch_device import resolve_device
 
 logger = logging.getLogger(__name__)
 
@@ -29,27 +32,13 @@ _RESOURCE = "scanner"
 _DISPLAY = "Scanner model"
 
 
-def _resolve_device() -> str:
-    """Pick the best available torch device (cuda > mps > cpu)."""
-    import torch
-
-    if torch.cuda.is_available():
-        return "cuda"
-    if torch.backends.mps.is_available():
-        return "mps"
-    return "cpu"
-
-
 def _build_detector_model(path: Path) -> Any:
     """Load the YOLO OBB model from ``path`` onto the best available device.
 
-    Isolated as a module-level seam so tests can substitute a fake model without
-    the ML stack. Imports ultralytics/torch lazily.
+    Isolated as a module-level seam so tests can substitute a fake model.
     """
-    from ultralytics import YOLO
-
     logger.debug("Loading detector model from %s", path)
-    device = _resolve_device()
+    device = resolve_device()
     model = YOLO(str(path), task="obb").to(device)
     logger.info("Detector model loaded on device '%s'", device)
     return model

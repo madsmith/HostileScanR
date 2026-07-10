@@ -18,21 +18,25 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QObject, QThread, Signal
 
 from hostile_scanner.analyzer import PingAnalyzer, PingAnalyzerConfig
 from hostile_scanner.capture import Camera
 from hostile_scanner.config import AppSettings
-from hostile_scanner.scanner.detector import Detector
 from hostile_scanner.scanner.errors import ResourceLoadError
-from hostile_scanner.scanner.reader import ScanReader
 from hostile_scanner.scanner.resources import ResourceManager, resource_manager
 from hostile_scanner.scanner.scan_display import ScanDisplay
 from hostile_scanner.scanner.tracker import ObjectTracker
 from hostile_scanner.utils.debug.profiler import Profiler
 from hostile_scanner.utils.rate_limiter import RateLimiters
+
+if TYPE_CHECKING:
+    # Imported for annotations only; the modules pull in torch and are imported
+    # lazily at scan start (see ScannerEngine._ensure_components).
+    from hostile_scanner.scanner.detector import Detector
+    from hostile_scanner.scanner.reader import ScanReader
 
 logger = logging.getLogger(__name__)
 
@@ -138,6 +142,9 @@ class ScannerEngine(QObject):
 
     running_changed = Signal(bool)
     failed = Signal(str)  # start-up failure reason (e.g. resources unavailable)
+    # Emitted once, before the first scan's torch-importing load freezes the UI
+    # thread, so the UI can explain the pause. Carries a user-facing message.
+    models_loading = Signal(str)
     # TODO: scan_updated = Signal(object)  # emit results for HUD/status display.
 
     def __init__(
@@ -153,9 +160,10 @@ class ScannerEngine(QObject):
         self._simulate_load_failure = False
         self._fps = _DEFAULT_FPS
 
-        # Pipeline components (loaded on start, then handed to the worker loop).
-        self._detector = Detector(self._manager)
-        self._reader = ScanReader(self._manager)
+        # Pipeline components. The torch-backed detector/reader are created lazily
+        # at scan start (see _ensure_components); the rest are cheap to build now.
+        self._detector: Detector | None = None
+        self._reader: ScanReader | None = None
         self._tracker = ObjectTracker()
         self._analyzer = PingAnalyzer()
         self._display = ScanDisplay()
@@ -190,6 +198,13 @@ class ScannerEngine(QObject):
     def start(self) -> None:
         if self._running:
             return
+        # First enable: the components aren't imported yet, so the load below will
+        # pull in torch and freeze the UI thread briefly. Announce it first so the
+        # pause is understood. Emitted synchronously, before the blocking import.
+        if self._detector is None:
+            self.models_loading.emit(
+                "Loading scanner models — this may take a moment the first time..."
+            )
         try:
             self._load_resources()
         except ResourceLoadError as exc:
@@ -214,10 +229,25 @@ class ScannerEngine(QObject):
         logger.info("Scanning started on capture monitor %d", self._settings.capture_monitor)
         self.running_changed.emit(True)
 
+    def _ensure_components(self) -> None:
+        """Create the torch-backed detector/reader, importing them lazily.
+
+        This is the single deferral point that keeps the tray responsive: importing
+        the detector/reader modules pulls in torch (~3s warm, ~16s cold), so it's
+        postponed until the user actually starts scanning rather than at launch.
+        """
+        if self._detector is None or self._reader is None:
+            from hostile_scanner.scanner.detector import Detector
+            from hostile_scanner.scanner.reader import ScanReader
+
+            self._detector = Detector(self._manager)
+            self._reader = ScanReader(self._manager)
+
     def _load_resources(self) -> None:
         """Load everything scanning needs; raise ResourceLoadError if unavailable."""
         if self._simulate_load_failure:
             raise ResourceLoadError("Simulated resource load failure (test mode).")
+        self._ensure_components()
         self._detector.load()
         self._reader.load()
         ping_config = PingAnalyzerConfig.load(self._manager.resolve_resource_path("ping_analyzer"))

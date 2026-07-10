@@ -7,6 +7,7 @@ import pytest
 
 from hostile_scanner.scanner import detector as detector_mod
 from hostile_scanner.scanner import engine as engine_mod
+from hostile_scanner.scanner import reader as reader_mod
 from hostile_scanner.scanner.engine import ScannerEngine, _ScanLoop
 from hostile_scanner.scanner.resources import ResourceManager
 
@@ -25,11 +26,23 @@ class FakeYolo:
         return []
 
 
+class FakeCRNN:
+    """Stand-in for a loaded CRNN reader model."""
+
+    config = {"vocabulary": "0123456789,"}
+
+    def __init__(self, path) -> None:
+        self.path = path
+
+
 @pytest.fixture(autouse=True)
-def fake_detector_model(monkeypatch):
-    # Avoid loading a real model (and the torch/ultralytics stack) during
+def fake_models(monkeypatch):
+    # Avoid loading real models (and the torch/ultralytics stack) during
     # start-lifecycle tests. Presence checks still gate on the dummy files.
     monkeypatch.setattr(detector_mod, "_build_detector_model", lambda path: FakeYolo(path))
+    monkeypatch.setattr(
+        reader_mod, "_build_reader_model", lambda path: (FakeCRNN(path), None, "cpu")
+    )
 
 
 class FakeCamera:
@@ -69,6 +82,7 @@ def make_engine(manager: ResourceManager) -> ScannerEngine:
 
 
 def make_loop(eng: ScannerEngine, fps: float = 4.0) -> _ScanLoop:
+    eng._ensure_components()  # detector/reader are created lazily at scan start
     return _ScanLoop(
         settings=eng._settings,
         detector=eng._detector,
@@ -169,6 +183,21 @@ def test_start_and_stop_are_idempotent(qapp, manager, fake_camera):
     eng.stop()  # already stopped -> no-op
 
     assert events == [True, False]
+
+
+def test_models_loading_emitted_only_on_first_start(qapp, manager, fake_camera):
+    _install_models(manager, "scanner", "digit_reader")
+    eng = make_engine(manager)
+    msgs: list[str] = []
+    eng.models_loading.connect(msgs.append)
+
+    eng.start()  # first enable: components not yet imported -> announce
+    eng.stop()
+    eng.start()  # second enable: already imported -> no announcement
+    eng.stop()
+
+    assert len(msgs) == 1
+    assert "Loading scanner models" in msgs[0]
 
 
 def test_set_running_toggles(qapp, manager, fake_camera):

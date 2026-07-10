@@ -22,6 +22,7 @@ from PySide6.QtCore import (
     Qt,
     QTimer,
 )
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QLabel, QProgressBar, QVBoxLayout, QWidget
 
 _IDLE_MS = 5000
@@ -92,6 +93,32 @@ class StatusToast(QWidget):
             self._idle.stop()
         else:
             self._idle.start()
+
+    def show_blocking_message(self, text: str) -> None:
+        """Show a message immediately and paint it synchronously.
+
+        Unlike show_message (which slides up over ~300ms), this snaps the toast to
+        its resting position and forces a repaint, so the text is on screen before a
+        long call that blocks the UI thread (e.g. importing torch on first scan).
+        Auto-hides like a normal message once the event loop resumes.
+        """
+        self._anim.stop()
+        self._apply_style(error=False)
+        self._label.setText(text)
+        self._progress.hide()
+        self._resize_to_content()
+
+        self._visible = True
+        if not self.isVisible():
+            self.show()
+        self.move(self._resting_pos())
+        self.raise_()
+        self._idle.start()
+
+        # Force the text on screen now: the caller is about to block the UI thread,
+        # so a normal deferred repaint would not paint until after the freeze.
+        self.repaint()
+        QGuiApplication.processEvents()
 
     def show_progress(self, text: str, value: int, maximum: int = 100) -> None:
         """Show a message with a progress bar. Each call resets the idle timer."""
