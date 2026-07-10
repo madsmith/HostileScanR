@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from hostile_scanner.scanner import detector as detector_mod
 from hostile_scanner.scanner import engine as engine_mod
 from hostile_scanner.scanner.engine import ScannerEngine, _ScanLoop
 from hostile_scanner.scanner.resources import ResourceManager
@@ -12,6 +13,23 @@ from hostile_scanner.scanner.resources import ResourceManager
 
 class FakeSettings:
     capture_monitor = 1
+
+
+class FakeYolo:
+    """Stand-in for a loaded YOLO model; detects nothing."""
+
+    def __init__(self, path) -> None:
+        self.path = path
+
+    def __call__(self, frame, verbose: bool = False):
+        return []
+
+
+@pytest.fixture(autouse=True)
+def fake_detector_model(monkeypatch):
+    # Avoid loading a real model (and the torch/ultralytics stack) during
+    # start-lifecycle tests. Presence checks still gate on the dummy files.
+    monkeypatch.setattr(detector_mod, "_build_detector_model", lambda path: FakeYolo(path))
 
 
 class FakeCamera:

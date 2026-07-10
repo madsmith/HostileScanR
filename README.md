@@ -13,6 +13,8 @@ system-tray GUI application (log window, settings, screen selection).
 
 - Python >= 3.12
 - [uv](https://docs.astral.sh/uv/) for environment and dependency management
+- An NVIDIA GPU with recent drivers is recommended — the detector runs a YOLO
+  model on CUDA when available, falling back to CPU otherwise.
 
 ## Setup
 
@@ -21,7 +23,26 @@ uv sync
 ```
 
 This creates a virtual environment in `.venv/` and installs the project (plus the
-`dev` dependency group).
+`dev` dependency group). `uv sync` pulls the default (CPU) PyTorch build from PyPI.
+
+### GPU (CUDA) PyTorch
+
+To run the detector on the GPU, install a CUDA-matched PyTorch build. The helper
+script detects the machine's CUDA version via `nvidia-smi` and installs the
+matching `torch`/`torchvision` wheels:
+
+```sh
+uv run python cuda_install.py
+```
+
+Verify the GPU is actually usable:
+
+```sh
+uv run python cuda_test.py
+```
+
+Note: the CUDA build is installed outside the lockfile, so a later `uv sync` can
+revert `torch` to the CPU build — re-run `cuda_install.py` if that happens.
 
 ## Running
 
