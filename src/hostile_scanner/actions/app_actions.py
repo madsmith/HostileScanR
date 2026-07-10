@@ -16,6 +16,9 @@ from hostile_scanner.config import AppSettings
 from hostile_scanner.actions.about import show_about
 from hostile_scanner.scanner import ScannerEngine
 
+# How long a simulated display-test HUD stays on screen before auto-hiding (ms).
+_DISPLAY_TEST_MS = 3000
+
 
 class AppActions:
     """Owns the shared QActions and their handlers."""
@@ -44,11 +47,17 @@ class AppActions:
         self.test_download = self._init_test_download_action()
         self.test_failure = self._init_test_failure_action()
         self.test_fail_load = self._init_test_fail_load_action()
+        self.test_display_single = self._init_test_display_single_action()
+        self.test_display_composite = self._init_test_display_composite_action()
 
         # Lazily-created log window and mock-download simulation state.
         self._log_window: QWidget | None = None
         self._dl_timer: QTimer | None = None
         self._dl_value = 0
+
+        # Display-test overlay: created on first use, auto-hidden after a delay.
+        self._display_overlay: QWidget | None = None
+        self._display_timer: QTimer | None = None
 
     # ===== action initializers =====
     def _init_show_action(self) -> QAction:
@@ -125,6 +134,18 @@ class AppActions:
         action.toggled.connect(self._engine.set_simulate_load_failure)
         return action
 
+    def _init_test_display_single_action(self) -> QAction:
+        # Flash a single-value scan HUD on the overlay for a few seconds.
+        action = QAction("Simulate Scan Result", self._window)
+        action.triggered.connect(self._test_display_single)
+        return action
+
+    def _init_test_display_composite_action(self) -> QAction:
+        # Flash a multi-part scan HUD (with alternates) on the overlay.
+        action = QAction("Simulate Composite Result", self._window)
+        action.triggered.connect(self._test_display_composite)
+        return action
+
     # ===== handlers =====
     def _show_window(self) -> None:
         self._window.showNormal()
@@ -179,6 +200,85 @@ class AppActions:
             toast.show_message("Download complete.")
             return
         toast.show_progress("Downloading scanner model...", self._dl_value, 100)
+
+    # ===== display-test handlers =====
+    def _test_display_single(self) -> None:
+        from hostile_scanner.analyzer import (
+            PingAnalysisResult,
+            PingDetection,
+            PingPrediction,
+        )
+
+        result = PingAnalysisResult(
+            rs_value=1234,
+            prediction=PingPrediction([PingDetection(count=1, label="Quantanium")]),
+        )
+        self._show_test_hud(result)
+
+    def _test_display_composite(self) -> None:
+        from hostile_scanner.analyzer import (
+            PingAnalysisResult,
+            PingDetection,
+            PingPrediction,
+        )
+
+        result = PingAnalysisResult(
+            rs_value=8675,
+            prediction=PingPrediction(
+                [
+                    PingDetection(count=2, label="Quantanium"),
+                    PingDetection(count=1, label="Bexalite"),
+                ]
+            ),
+            alternates=[
+                PingPrediction(
+                    [
+                        PingDetection(count=1, label="Taranite"),
+                        PingDetection(count=2, label="Bexalite"),
+                    ]
+                ),
+            ],
+        )
+        self._show_test_hud(result)
+
+    def _show_test_hud(self, result, confidence: float = 0.95) -> None:
+        # Render a simulated scan onto the overlay (on the configured overlay
+        # monitor), then auto-hide it after a few seconds. A fresh ScanDisplay is
+        # used per event so its promotion/decay state doesn't carry over.
+        from PySide6.QtGui import QGuiApplication
+
+        from hostile_scanner.scanner.scan_display import ScanDisplay
+        from hostile_scanner.ui.overlay import Overlay
+
+        if self._display_overlay is None:
+            self._display_overlay = Overlay()
+
+        screens = QGuiApplication.screens()
+        index = self._settings.overlay_monitor - 1
+        screen = (
+            screens[index]
+            if 0 <= index < len(screens)
+            else QGuiApplication.primaryScreen()
+        )
+
+        display = ScanDisplay()
+        display.update_prediction(result, confidence)
+
+        overlay = self._display_overlay
+        overlay.clear_drawables()
+        overlay.showOnScreen(screen)
+        display.draw_hud(overlay)
+
+        if self._display_timer is None:
+            self._display_timer = QTimer(self._window)
+            self._display_timer.setSingleShot(True)
+            self._display_timer.timeout.connect(self._hide_test_hud)
+        self._display_timer.start(_DISPLAY_TEST_MS)
+
+    def _hide_test_hud(self) -> None:
+        if self._display_overlay is not None:
+            self._display_overlay.clear_drawables()
+            self._display_overlay.hide()
 
     def _configure_displays(self) -> None:
         # Imported lazily: the dialog lives in ui/, and importing it at module

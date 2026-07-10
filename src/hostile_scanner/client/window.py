@@ -76,6 +76,11 @@ class MainWindow(QMainWindow):
         test_menu.addAction(actions.test_failure)
         test_menu.addSeparator()
         test_menu.addAction(actions.test_fail_load)
+        test_menu.addSeparator()
+
+        display_test_menu = test_menu.addMenu("Display Test")
+        display_test_menu.addAction(actions.test_display_single)
+        display_test_menu.addAction(actions.test_display_composite)
 
         help_menu = bar.addMenu("Help")
         help_menu.addAction(actions.show_log)
@@ -84,7 +89,14 @@ class MainWindow(QMainWindow):
 
         # Retain references so PySide6 doesn't garbage-collect the submenu
         # wrappers while Qt still shows them.
-        self._menus = [file_menu, prefs_menu, scanner_menu, test_menu, help_menu]
+        self._menus = [
+            file_menu,
+            prefs_menu,
+            scanner_menu,
+            test_menu,
+            display_test_menu,
+            help_menu,
+        ]
 
     def changeEvent(self, event: QEvent) -> None:
         # Window activation is one of the two animation conditions.
