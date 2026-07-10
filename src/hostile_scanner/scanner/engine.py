@@ -17,14 +17,16 @@ TODO: results will be marshalled back to the UI thread via a queued signal
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QObject, QThread, Signal
 
-from hostile_scanner.analyzer import PingAnalyzer, PingAnalyzerConfig
+from hostile_scanner.analyzer import PingAnalyzer, PingAnalyzerConfig, PingUnknown
 from hostile_scanner.capture import Camera
 from hostile_scanner.config import AppSettings
+from hostile_scanner.scanner.crop import crop_frame
 from hostile_scanner.scanner.errors import ResourceLoadError
 from hostile_scanner.scanner.resources import ResourceManager, resource_manager
 from hostile_scanner.scanner.scan_display import ScanDisplay
@@ -53,6 +55,11 @@ _PROFILE_DUMP_INTERVAL = 10.0
 
 # Max sleep chunk while pacing, so stop() is responsive (ms).
 _PACE_CHUNK_MS = 20
+
+# Detector label for a ping-scan region, and the valid RS-value text format
+# (1-3 digits, optionally grouped by commas, e.g. "1,234").
+_PING_SCAN_LABEL = "Ping - Scan"
+_RS_VALUE_RE = re.compile(r"^\d{1,3}(,\d{3})*$")
 
 
 class _ScanLoop(QThread):
@@ -122,11 +129,39 @@ class _ScanLoop(QThread):
             self._tracker.expire_not_seen(_MAX_UNSEEN_AGE)
 
     def _process_ping_scans(self, tracked, frame) -> None:
-        # TODO: for each "Ping - Scan" object in `tracked`: crop the frame (needs
-        # the perspective-warp crop), reader.read(crop) -> analyzer.analyze(value)
-        # -> display.update_prediction(...). See active_scanner.process_ping_scans.
-        # detector/reader are mock, so `tracked` is empty and this is a no-op.
-        _ = (tracked, frame)
+        # For each tracked ping-scan region: crop it out, read the RS value, parse
+        # and analyze it, and feed the prediction to the display. Ported from
+        # active_scanner.process_ping_scans.
+        for obj in tracked:
+            if obj.label != _PING_SCAN_LABEL:
+                continue
+
+            crop = crop_frame(frame, obj.bounding_box)
+            if crop is None:
+                logger.warning("Skipping ping scan %d: empty crop", obj.id)
+                continue
+
+            previous_text = self._tracker.get_metadata(obj.id, "text")
+            if previous_text:
+                self._tracker.set_metadata(obj.id, "previous_text", previous_text)
+
+            text, confidence = self._reader.read(crop)
+            self._tracker.set_metadata(obj.id, "text", text)
+
+            try:
+                if not _RS_VALUE_RE.match(text):
+                    raise ValueError(f"Invalid format: {text}")
+                rs_value = int(text.replace(",", ""))
+                result = self._analyzer.analyze(rs_value)
+                self._display.update_prediction(result, confidence)
+            except ValueError:
+                self._display.update_prediction(PingUnknown(0), confidence)
+            except Exception:  # noqa: BLE001 - never let one bad read kill the loop
+                logger.warning("Failed to process ping scan %d", obj.id, exc_info=True)
+                self._display.update_prediction(PingUnknown(0), confidence)
+
+            if text != previous_text:
+                self._tracker.set_metadata(obj.id, "time_changed", time.time())
 
     def _pace(self, tick_start: float) -> None:
         deadline = tick_start + 1.0 / max(0.1, self._fps)

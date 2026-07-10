@@ -5,11 +5,15 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from hostile_scanner.analyzer import PingUnknown
 from hostile_scanner.scanner import detector as detector_mod
 from hostile_scanner.scanner import engine as engine_mod
 from hostile_scanner.scanner import reader as reader_mod
 from hostile_scanner.scanner.engine import ScannerEngine, _ScanLoop
 from hostile_scanner.scanner.resources import ResourceManager
+from hostile_scanner.scanner.tracker import ObjectTracker
+from hostile_scanner.scanner.types import TrackedObject
+from hostile_scanner.utils.geometry import OrientedBoundingBox
 
 
 class FakeSettings:
@@ -198,6 +202,105 @@ def test_models_loading_emitted_only_on_first_start(qapp, manager, fake_camera):
 
     assert len(msgs) == 1
     assert "Loading scanner models" in msgs[0]
+
+
+class RecordingReader:
+    def __init__(self, result) -> None:
+        self._result = result
+        self.crops: list = []
+
+    def read(self, crop):
+        self.crops.append(crop)
+        return self._result
+
+
+class RecordingAnalyzer:
+    def __init__(self, result) -> None:
+        self._result = result
+        self.values: list[int] = []
+
+    def analyze(self, rs_value: int):
+        self.values.append(rs_value)
+        return self._result
+
+
+class RecordingDisplay:
+    def __init__(self) -> None:
+        self.updates: list = []
+
+    def update_prediction(self, ping, confidence) -> None:
+        self.updates.append((ping, confidence))
+
+    def tick(self) -> None:
+        pass
+
+
+def _ping_loop(reader, analyzer, display) -> _ScanLoop:
+    return _ScanLoop(
+        settings=FakeSettings(),
+        detector=None,
+        reader=reader,
+        tracker=ObjectTracker(),
+        analyzer=analyzer,
+        display=display,
+        fps=4.0,
+    )
+
+
+def _tracked(label: str, obj_id: int = 0) -> TrackedObject:
+    obb = OrientedBoundingBox(50, 50, 40, 16, 0.0)
+    return TrackedObject(
+        label=label,
+        confidence=0.9,
+        bounding_box=obb,
+        id=obj_id,
+        time_detected=0.0,
+        time_seen=0.0,
+    )
+
+
+def _blank_frame() -> np.ndarray:
+    return np.zeros((100, 100, 3), dtype=np.uint8)
+
+
+def test_process_ping_scans_reads_analyzes_and_displays(qapp):
+    result = object()  # analyzer-result sentinel
+    reader = RecordingReader(("1,234", 0.9))
+    analyzer = RecordingAnalyzer(result)
+    display = RecordingDisplay()
+    loop = _ping_loop(reader, analyzer, display)
+
+    loop._process_ping_scans([_tracked("Ping - Scan")], _blank_frame())
+
+    assert reader.crops and reader.crops[0].shape == (16, 40, 3)
+    assert analyzer.values == [1234]  # comma stripped, parsed
+    assert display.updates == [(result, 0.9)]
+
+
+def test_process_ping_scans_invalid_text_is_unknown(qapp):
+    reader = RecordingReader(("garbage", 0.5))
+    analyzer = RecordingAnalyzer(object())
+    display = RecordingDisplay()
+    loop = _ping_loop(reader, analyzer, display)
+
+    loop._process_ping_scans([_tracked("Ping - Scan")], _blank_frame())
+
+    assert analyzer.values == []  # never analyzed
+    assert len(display.updates) == 1
+    ping, confidence = display.updates[0]
+    assert isinstance(ping, PingUnknown)
+    assert confidence == 0.5
+
+
+def test_process_ping_scans_ignores_non_scan_labels(qapp):
+    reader = RecordingReader(("1,234", 0.9))
+    display = RecordingDisplay()
+    loop = _ping_loop(reader, RecordingAnalyzer(object()), display)
+
+    loop._process_ping_scans([_tracked("Ping - Ship", obj_id=1)], _blank_frame())
+
+    assert reader.crops == []
+    assert display.updates == []
 
 
 def test_set_running_toggles(qapp, manager, fake_camera):
