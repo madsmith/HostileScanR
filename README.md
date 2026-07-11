@@ -1,6 +1,6 @@
 # HostileScanR
 
-A GUI companion for Star Citizen's active scanning — a tray-based sibling to the
+A GUI companion for Star Citizen's active scanning - a tray-based sibling to the
 command-line `hostile-copilot-active-scanner`. This repository starts as a clean
 scaffold; scanner logic will be ported in incrementally.
 
@@ -13,7 +13,7 @@ system-tray GUI application (log window, settings, screen selection).
 
 - Python >= 3.12
 - [uv](https://docs.astral.sh/uv/) for environment and dependency management
-- An NVIDIA GPU with recent drivers is recommended — the detector runs a YOLO
+- An NVIDIA GPU with recent drivers is recommended - the detector runs a YOLO
   model on CUDA when available, falling back to CPU otherwise.
 
 ## Setup
@@ -42,7 +42,7 @@ uv run python cuda_test.py
 ```
 
 Note: the CUDA build is installed outside the lockfile, so a later `uv sync` can
-revert `torch` to the CPU build — re-run `cuda_install.py` if that happens.
+revert `torch` to the CPU build - re-run `cuda_install.py` if that happens.
 
 ## Running
 

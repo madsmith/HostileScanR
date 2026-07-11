@@ -1,3 +1,3 @@
-"""HostileScanR — GUI companion for Star Citizen active scanning."""
+"""HostileScanR - GUI companion for Star Citizen active scanning."""
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

@@ -1,7 +1,7 @@
 """Ping-analyzer rules configuration.
 
 Ships with a baked-in default so the app works fully offline. If a downloaded (or
-user-supplied) rules file is provided, the higher-versioned of the two is used —
+user-supplied) rules file is provided, the higher-versioned of the two is used -
 so a newer app's baked defaults supersede an old download, and a newer/custom
 downloaded file supersedes the baked defaults.
 

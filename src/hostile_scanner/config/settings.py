@@ -1,6 +1,6 @@
 """Persistent application settings, backed by Qt's QSettings.
 
-QSettings stores values in the platform-native location — on Windows that's the
+QSettings stores values in the platform-native location - on Windows that's the
 registry under ``HKCU\\Software\\<organization>\\<application>``. The organization
 and application names must be set on the QApplication (see ``client.main``) before
 an ``AppSettings`` instance is constructed.

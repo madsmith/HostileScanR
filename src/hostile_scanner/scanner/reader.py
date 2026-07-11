@@ -5,8 +5,8 @@ Ported from active_scanner.ScanReader. Loads the CRNN digit-reader model from th
 region.
 
 Importing this module pulls in torch/torchvision (via the CRNN subpackage), which
-is slow (~3s warm, ~16s cold). The engine therefore imports it lazily — only when
-scanning starts — so the tray stays responsive at launch. See ScannerEngine.
+is slow (~3s warm, ~16s cold). The engine therefore imports it lazily - only when
+scanning starts - so the tray stays responsive at launch. See ScannerEngine.
 """
 
 from __future__ import annotations

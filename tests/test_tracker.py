@@ -1,7 +1,7 @@
 """Tests for the object tracker.
 
 Uses a fake clock (monkeypatched into the tracker module) so aging/expiry are
-deterministic and fast — no real sleeps.
+deterministic and fast - no real sleeps.
 """
 
 from __future__ import annotations

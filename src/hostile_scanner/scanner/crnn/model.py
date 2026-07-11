@@ -2,7 +2,7 @@
 
 A CNN feature extractor feeds a bidirectional LSTM whose per-timestep outputs are
 classified into a digit vocabulary (CTC). CRNNLoader restores a model + config
-from a checkpoint. Requires torch — import lazily from callers.
+from a checkpoint. Requires torch - import lazily from callers.
 """
 
 from __future__ import annotations

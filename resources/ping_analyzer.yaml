@@ -1,4 +1,4 @@
-# Ping-analyzer rules — baseline that mirrors the baked-in defaults in
+# Ping-analyzer rules - baseline that mirrors the baked-in defaults in
 # hostile_scanner.scanner.ping_analyzer_config.PingAnalyzerConfig.baked_default().
 # Publish with: python scripts/publish_resource.py ping_analyzer 1.0.0 resources/ping_analyzer.yaml
 ping_analyzer:

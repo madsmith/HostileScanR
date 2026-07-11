@@ -5,7 +5,7 @@ Ultralytics YOLO OBB model from the "scanner" resource and runs it over captured
 frames, converting oriented-bounding-box results into DetectedObject instances.
 
 Importing this module pulls in torch/ultralytics, which is slow (~3s warm, ~16s
-cold). The engine therefore imports it lazily — only when scanning starts — so the
+cold). The engine therefore imports it lazily - only when scanning starts - so the
 tray stays responsive at launch. See ScannerEngine. The model is loaded on the
 best available device (see cuda_install.py for pinning the GPU torch build).
 """

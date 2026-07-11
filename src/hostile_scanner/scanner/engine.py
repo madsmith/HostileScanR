@@ -338,7 +338,7 @@ class ScannerEngine(QObject):
         # pause is understood. Emitted synchronously, before the blocking import.
         if self._detector is None:
             self.models_loading.emit(
-                "Loading scanner models — this may take a moment the first time..."
+                "Loading scanner models - this may take a moment the first time..."
             )
         try:
             self._load_resources()

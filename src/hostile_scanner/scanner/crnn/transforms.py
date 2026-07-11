@@ -2,7 +2,7 @@
 
 Resizes a crop to the model's input height (preserving aspect ratio), converts to
 a normalized grayscale tensor, and right-pads to a fixed width. Requires
-torch/torchvision — import lazily from callers.
+torch/torchvision - import lazily from callers.
 """
 
 from __future__ import annotations

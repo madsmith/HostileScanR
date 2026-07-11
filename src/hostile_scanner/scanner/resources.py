@@ -121,7 +121,7 @@ class ResourceManager:
 
     def needs_update(self, manifest: dict, name: str, installed: dict) -> dict | None:
         """Return the version entry to download if an update is needed, else None."""
-        # TODO: honor min_app_version — skip/deny versions the app is too old to run.
+        # TODO: honor min_app_version - skip/deny versions the app is too old to run.
         spec = self.resources[name]
         entry = self.current_version(manifest, name)
         if entry is None:

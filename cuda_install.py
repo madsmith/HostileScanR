@@ -9,7 +9,7 @@ wheels from the official PyTorch index.
 
 Run it AFTER ``uv sync`` (which resolves torch/torchvision from PyPI). Because the
 install happens outside the lockfile, a subsequent ``uv sync`` can revert torch to
-the PyPI build — re-run this script if that happens. When we package a standalone
+the PyPI build - re-run this script if that happens. When we package a standalone
 executable, this detection becomes a first-run setup phase instead.
 
     uv run python cuda_install.py

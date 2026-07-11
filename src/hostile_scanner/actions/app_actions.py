@@ -2,7 +2,7 @@
 
 A single set of QAction objects used by both the window menu bar and the tray
 context menu. Sharing one QAction per command keeps state consistent across every
-menu that shows it — most importantly the checkable "Minimize to Tray on Close"
+menu that shows it - most importantly the checkable "Minimize to Tray on Close"
 toggle, which would otherwise drift between the two menus.
 """
 
@@ -71,7 +71,7 @@ class AppActions:
         return action
 
     def _init_scanning_action(self) -> QAction:
-        # Start/stop the scan engine — checkable, kept in sync with engine state.
+        # Start/stop the scan engine - checkable, kept in sync with engine state.
         action = QAction("Enable Scanning", self._window)
         action.setCheckable(True)
         action.setChecked(self._engine.is_running())
@@ -80,7 +80,7 @@ class AppActions:
         return action
 
     def _init_minimize_on_close_action(self) -> QAction:
-        # Application behavior — checkable, backed by persistent settings.
+        # Application behavior - checkable, backed by persistent settings.
         action = QAction("Minimize to Tray on Close", self._window)
         action.setCheckable(True)
         action.setChecked(self._settings.minimize_to_tray_on_close)

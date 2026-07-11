@@ -33,7 +33,7 @@ def main() -> int:
     print("torch.version.cuda:", torch.version.cuda)
 
     if not torch.cuda.is_available():
-        print("CUDA NOT AVAILABLE — PyTorch is running CPU-only.")
+        print("CUDA NOT AVAILABLE - PyTorch is running CPU-only.")
         print("Run cuda_install.py to install a GPU-appropriate build.")
         return 1
 

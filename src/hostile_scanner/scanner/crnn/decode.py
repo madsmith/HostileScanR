@@ -2,7 +2,7 @@
 
 Greedy decoders that argmax over the class dimension, collapse CTC repeats, and
 drop the blank token. The parent's beam_decode is omitted (unused by the scanner).
-Requires torch — import lazily from callers.
+Requires torch - import lazily from callers.
 """
 
 from __future__ import annotations

@@ -18,7 +18,7 @@ import sys
 # interpreter's manifest has already locked awareness to per-monitor v1, so this
 # call fails with ERROR_ACCESS_DENIED and is a no-op. It only takes effect in
 # environments that don't pre-set awareness. Genuine v2 requires a manifest baked
-# into the packaged executable (a PyInstaller concern) — revisit at packaging.
+# into the packaged executable (a PyInstaller concern) - revisit at packaging.
 if sys.platform == "win32":
     try:
         ctypes.windll.user32.SetProcessDpiAwarenessContext(-4)

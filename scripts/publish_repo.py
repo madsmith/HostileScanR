@@ -6,7 +6,7 @@ directory, e.g.:
 
     python scripts/publish_repo.py 203.0.113.10 /data/sites/hostiletarget/resources/
 
-No SSH keys required — scp prompts for the password once. Provide the username as
+No SSH keys required - scp prompts for the password once. Provide the username as
 user@host or via --user (default: root). The remote directory must already exist.
 """
 
