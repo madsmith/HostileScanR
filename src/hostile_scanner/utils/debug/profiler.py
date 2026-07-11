@@ -180,12 +180,12 @@ class Profiler:
             print("  (no data)", file=out)
             return
 
-        header = f"{'section':30}  {'count':>8}  {'total':>10}  {'avg':>10}  {'min':>10}  {'max':>10}"
+        header = f"{'section':30}  {'count':>8}  {'total (ms)':>10}  {'avg (ms)':>10}  {'min (ms)':>10}  {'max (ms)':>10}"
         print(header, file=out)
         print("-" * len(header), file=out)
         for name, st in items:
             avg = st.average()
             print(
-                f"{name:30}  {st.count:8d}  {st.total_sec*1000:10.3f}ms  {avg*1000:10.3f}ms  {st.min_sec*1000:10.3f}ms  {st.max_sec*1000:10.3f}ms",
+                f"{name:30}  {st.count:8d}  {st.total_sec*1000:10.3f}  {avg*1000:10.3f}  {st.min_sec*1000:10.3f}  {st.max_sec*1000:10.3f}",
                 file=out,
             )
