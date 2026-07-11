@@ -206,3 +206,43 @@ def build_hud_drawables(text: str, width: int, height: int) -> list:
     )
 
     return [text_box, bounding_box]
+
+
+def build_detection_drawables(tracked) -> list:
+    """Build labeled AABB + oriented-box drawables for tracked objects.
+
+    In frame-pixel coordinates, for the preview window. Construction is Qt-font-
+    metrics free, so this is safe to call off the UI thread.
+    """
+    from PySide6.QtGui import QColor
+
+    from hostile_scanner.ui.components import LabeledBox, OrientedBox
+
+    drawables: list = []
+    for obj in tracked:
+        aabb = obj.bounding_box.to_aabb()
+        drawables.append(
+            LabeledBox(
+                x1=int(aabb[0]),
+                y1=int(aabb[1]),
+                x2=int(aabb[2]),
+                y2=int(aabb[3]),
+                label=obj.label,
+                color=QColor("red"),
+                font_opacity=0.5,
+                opacity=0.2,
+            )
+        )
+        obb = obj.bounding_box
+        drawables.append(
+            OrientedBox(
+                center_x=obb.xc,
+                center_y=obb.yc,
+                width=obb.w,
+                height=obb.h,
+                angle_rad=obb.angle_rad,
+                color=QColor("blue"),
+                opacity=0.5,
+            )
+        )
+    return drawables

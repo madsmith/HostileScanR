@@ -498,6 +498,67 @@ def test_on_hud_updated_without_overlay_is_noop(qapp, manager):
     eng._on_hud_updated("1,234")  # must not raise
 
 
+def test_build_detection_drawables_makes_box_pair_per_object(qapp):
+    from hostile_scanner.scanner.scan_display import build_detection_drawables
+    from hostile_scanner.ui.components import LabeledBox, OrientedBox
+
+    obb = OrientedBoundingBox(50, 50, 40, 16, 0.0)
+    obj = TrackedObject(
+        label="Ping - Scan", confidence=0.9, bounding_box=obb,
+        id=0, time_detected=0.0, time_seen=0.0,
+    )
+    drawables = build_detection_drawables([obj])
+    kinds = {type(d) for d in drawables}
+    assert kinds == {LabeledBox, OrientedBox}
+    assert len(drawables) == 2
+
+
+def test_process_frame_emits_preview_when_enabled(qapp, manager):
+    eng = make_engine(manager)
+    eng._ensure_components()
+    loop = _ScanLoop(
+        settings=eng._settings,
+        detector=eng._detector,
+        reader=eng._reader,
+        tracker=eng._tracker,
+        analyzer=eng._analyzer,
+        display=eng._display,
+        fps=4.0,
+        confidence=0.5,
+        preview_enabled=True,
+    )
+    payloads: list = []
+    loop.frame_updated.connect(payloads.append)
+
+    loop._process_frame(FakeCamera())
+
+    assert len(payloads) == 1
+    frame, drawables = payloads[0]
+    assert drawables == []  # mock detector -> no detections
+
+
+def test_process_frame_no_preview_when_disabled(qapp, manager):
+    eng = make_engine(manager)
+    loop = make_loop(eng)  # preview disabled by default
+    payloads: list = []
+    loop.frame_updated.connect(payloads.append)
+
+    loop._process_frame(FakeCamera())
+
+    assert payloads == []
+
+
+def test_set_preview_enabled_forwards_to_loop(qapp, manager, fake_camera):
+    _install_models(manager, "scanner", "digit_reader")
+    eng = make_engine(manager)
+    eng.start()
+
+    eng.set_preview_enabled(True)
+    assert eng._loop is not None and eng._loop._preview_enabled is True
+
+    eng.stop()
+
+
 def test_process_ping_scans_ignores_non_scan_labels(qapp):
     reader = RecordingReader(("1,234", 0.9))
     display = RecordingDisplay()

@@ -51,8 +51,9 @@ class AppActions:
         self.test_display_single = self._init_test_display_single_action()
         self.test_display_composite = self._init_test_display_composite_action()
 
-        # Lazily-created log window and mock-download simulation state.
+        # Lazily-created log/preview windows and mock-download simulation state.
         self._log_window: QWidget | None = None
+        self._preview_window: QWidget | None = None
         self._dl_timer: QTimer | None = None
         self._dl_value = 0
 
@@ -178,8 +179,28 @@ class AppActions:
         self._log_window.activateWindow()
 
     def _show_preview(self) -> None:
-        # TODO: open the capture-preview window (ported next). Placeholder for now.
-        self._window.status_toast.show_message("Preview is not yet available.")
+        # Lazy import for the same actions -> ui -> actions cycle reason.
+        from hostile_scanner.ui.image_display_window import ImageDisplayWindow
+
+        if self._preview_window is None:
+            self._preview_window = ImageDisplayWindow()
+            # Feed live frames from the scan worker; stop feeding when closed.
+            self._engine.frame_updated.connect(self._on_preview_frame)
+            self._preview_window.closed.connect(
+                lambda: self._engine.set_preview_enabled(False)
+            )
+        self._preview_window.show()
+        self._preview_window.raise_()
+        self._preview_window.activateWindow()
+        # Tell the engine to start emitting frames (only while the preview is up).
+        self._engine.set_preview_enabled(True)
+
+    def _on_preview_frame(self, payload) -> None:
+        if self._preview_window is None:
+            return
+        frame, drawables = payload
+        self._preview_window.set_frame(frame)
+        self._preview_window.set_drawables(drawables)
 
     # ===== test/dev status-toast handlers =====
     def _test_message(self) -> None:

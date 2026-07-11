@@ -30,7 +30,11 @@ from hostile_scanner.scanner.crop import crop_frame
 from hostile_scanner.scanner.errors import ResourceLoadError
 from hostile_scanner.scanner.resources import ResourceManager, resource_manager
 from hostile_scanner.scanner.saving import save_crop, save_frame
-from hostile_scanner.scanner.scan_display import ScanDisplay, build_hud_drawables
+from hostile_scanner.scanner.scan_display import (
+    ScanDisplay,
+    build_detection_drawables,
+    build_hud_drawables,
+)
 from hostile_scanner.scanner.tracker import ObjectTracker
 from hostile_scanner.utils.debug.profiler import Profiler
 from hostile_scanner.utils.rate_limiter import RateLimiters
@@ -85,6 +89,9 @@ class _ScanLoop(QThread):
     # HUD text (str) or None (hide), emitted each frame. Delivered to the UI
     # thread via a queued connection, where the overlay is built and painted.
     hud_updated = Signal(object)
+    # (frame, detection_drawables) for the preview window; only emitted while a
+    # preview is open. Delivered to the UI thread via a queued connection.
+    frame_updated = Signal(object)
 
     def __init__(
         self,
@@ -97,6 +104,7 @@ class _ScanLoop(QThread):
         display: ScanDisplay,
         fps: float,
         confidence: float,
+        preview_enabled: bool = False,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -108,6 +116,7 @@ class _ScanLoop(QThread):
         self._display = display
         self._fps = fps
         self._confidence = confidence
+        self._preview_enabled = preview_enabled
         self.frame_count = 0
 
     def set_fps(self, fps: float) -> None:
@@ -116,6 +125,9 @@ class _ScanLoop(QThread):
 
     def set_confidence(self, confidence: float) -> None:
         self._confidence = max(0.0, min(1.0, float(confidence)))
+
+    def set_preview_enabled(self, enabled: bool) -> None:
+        self._preview_enabled = bool(enabled)
 
     def run(self) -> None:  # executes on the worker thread
         try:
@@ -144,6 +156,10 @@ class _ScanLoop(QThread):
 
             with Profiler("track_objects"):
                 tracked = self._tracker.update(detections)
+
+            if self._preview_enabled:
+                with Profiler("draw_detections"):
+                    self.frame_updated.emit((frame, build_detection_drawables(tracked)))
 
             with Profiler("process_ping_scans"):
                 self._process_ping_scans(tracked, frame)
@@ -239,7 +255,8 @@ class ScannerEngine(QObject):
     # Emitted once, before the first scan's torch-importing load freezes the UI
     # thread, so the UI can explain the pause. Carries a user-facing message.
     models_loading = Signal(str)
-    # TODO: scan_updated = Signal(object)  # emit results for HUD/status display.
+    # (frame, detection_drawables) re-emitted from the worker for the preview.
+    frame_updated = Signal(object)
 
     def __init__(
         self,
@@ -252,6 +269,7 @@ class ScannerEngine(QObject):
         self._manager = manager or resource_manager
         self._running = False
         self._simulate_load_failure = False
+        self._preview_enabled = False
         self._fps = settings.fps
         self._confidence = settings.confidence
 
@@ -292,6 +310,12 @@ class ScannerEngine(QObject):
         if self._loop is not None:
             self._loop.set_confidence(self._confidence)
 
+    def set_preview_enabled(self, enabled: bool) -> None:
+        """Enable/disable emitting frames for the preview window (live)."""
+        self._preview_enabled = bool(enabled)
+        if self._loop is not None:
+            self._loop.set_preview_enabled(self._preview_enabled)
+
     def enable_profiler(self, enabled: bool = True) -> None:
         """Enable/disable per-stage profiling (dumps periodically while running)."""
         Profiler.enable(enabled)
@@ -328,9 +352,12 @@ class ScannerEngine(QObject):
             display=self._display,
             fps=self._fps,
             confidence=self._confidence,
+            preview_enabled=self._preview_enabled,
         )
         # Queued (worker -> UI thread): build + paint the overlay on the UI thread.
         self._loop.hud_updated.connect(self._on_hud_updated)
+        # Re-emit worker frames through the engine's own signal for the preview.
+        self._loop.frame_updated.connect(self.frame_updated)
         self._running = True
         self._loop.start()
         logger.info("Scanning started on capture monitor %d", self._settings.capture_monitor)
