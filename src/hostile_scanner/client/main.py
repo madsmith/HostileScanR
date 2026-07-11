@@ -40,6 +40,7 @@ from hostile_scanner.config import AppSettings
 from hostile_scanner.scanner import ScannerEngine
 from hostile_scanner.scanner.updater import ResourceUpdater
 from hostile_scanner.ui import TrayIcon
+from hostile_scanner.ui.app_icon import app_icon
 from hostile_scanner.utils.logbus import level_from_name, setup_logging
 
 logger = logging.getLogger(__name__)
@@ -67,6 +68,8 @@ def main() -> int:
     # transition animations, which avoids the ~1px edge-clip flicker seen with the
     # Windows Vista style's animated hover on spinboxes/checkboxes.
     app.setStyle("Fusion")
+    # Default icon for all windows (title bar / taskbar); the tray sets its own.
+    app.setWindowIcon(app_icon())
     # Organization + application names locate the QSettings store (registry on
     # Windows); set before constructing AppSettings.
     app.setOrganizationName("Bitforged")

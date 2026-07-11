@@ -42,6 +42,9 @@ where = ["src"]
 [tool.setuptools.package-dir]
 "" = "src"
 
+[tool.setuptools.package-data]
+hostile_scanner = ["assets/*"]
+
 [tool.uv]
 environments = ["sys_platform == 'win32'"]
 

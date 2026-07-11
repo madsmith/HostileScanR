@@ -10,27 +10,25 @@ from __future__ import annotations
 from PySide6.QtWidgets import (
     QApplication,
     QMenu,
-    QStyle,
     QSystemTrayIcon,
     QWidget,
 )
 
 from hostile_scanner.actions import AppActions
+from hostile_scanner.ui.app_icon import app_icon
 
 
 class TrayIcon(QSystemTrayIcon):
     """Tray icon controlling the main window's visibility and app lifecycle."""
 
     def __init__(self, window: QWidget, app: QApplication, actions: AppActions) -> None:
-        icon = app.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
-        super().__init__(icon, parent=app)
+        super().__init__(app_icon(), parent=app)
 
         self._window = window
         self._app = app
         self._actions = actions
 
         self.setToolTip("HostileScanR")
-        window.setWindowIcon(icon)
 
         self._build_menu()
         self.activated.connect(self._on_activated)
