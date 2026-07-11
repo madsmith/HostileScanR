@@ -83,10 +83,12 @@ class MainWindow(QMainWindow):
         self._canvas.doubleClicked.connect(actions.scanning.toggle)
 
         help_menu = bar.addMenu("Help")
+        help_menu.addAction(actions.show_log)
 
         debug_menu = help_menu.addMenu("Debug")
-        debug_menu.addAction(actions.show_log)
+        self._debug_menu = debug_menu
         debug_menu.addAction(actions.show_preview)
+        debug_menu.addAction(actions.profiler)
         debug_menu.addSeparator()
 
         sim_menu = debug_menu.addMenu("Simulation")
@@ -115,6 +117,12 @@ class MainWindow(QMainWindow):
             sim_menu,
             display_test_menu,
         ]
+
+        self.apply_debug_visibility()
+
+    def apply_debug_visibility(self) -> None:
+        """Show/hide the whole Debug menu per the debug-menu-enabled setting."""
+        self._debug_menu.menuAction().setVisible(self._settings.debug_menu_enabled)
 
     def changeEvent(self, event: QEvent) -> None:
         # Window activation is one of the two animation conditions.

@@ -26,6 +26,7 @@ class AppSettings:
     _DEVICE = "scan/device"
     _PROFILER_ENABLED = "dev/profiler_enabled"
     _LOG_LEVEL = "dev/log_level"
+    _DEBUG_MENU_ENABLED = "dev/debug_menu_enabled"
     _SAVE_DIGITS = "capture/save_digits"
     _SAVE_FRAMES = "capture/save_frames"
     _FRAME_SAVE_DIR = "capture/frame_save_dir"
@@ -116,6 +117,16 @@ class AppSettings:
     @log_level.setter
     def log_level(self, value: str) -> None:
         self._settings.setValue(self._LOG_LEVEL, str(value))
+        self._settings.sync()
+
+    @property
+    def debug_menu_enabled(self) -> bool:
+        """When True, the Help > Debug menu is shown. Defaults False."""
+        return bool(self._settings.value(self._DEBUG_MENU_ENABLED, False, type=bool))
+
+    @debug_menu_enabled.setter
+    def debug_menu_enabled(self, value: bool) -> None:
+        self._settings.setValue(self._DEBUG_MENU_ENABLED, bool(value))
         self._settings.sync()
 
     # ===== training capture =====

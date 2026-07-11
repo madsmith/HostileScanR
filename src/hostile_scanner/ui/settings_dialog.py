@@ -122,16 +122,16 @@ class SettingsDialog(QDialog):
         self._log_level.setMaximumWidth(_COMBO_WIDTH)
         form.addRow("Log level", self._right(self._log_level))
 
-        self._profiler = QCheckBox("Enable per-stage profiling")
-        self._profiler.setChecked(self._settings.profiler_enabled)
-        form.addRow("Profiler", self._right(self._profiler))
-
         self._device = QComboBox()
         self._device.addItems(_DEVICES)
         self._device.setCurrentText(self._settings.device)
         self._device.setMaximumWidth(_COMBO_WIDTH)
         # Device applies on the next scan start (models are loaded once).
         form.addRow("Device (restart scan)", self._right(self._device))
+
+        self._debug_menu = QCheckBox("Enable the Help > Debug menu")
+        self._debug_menu.setChecked(self._settings.debug_menu_enabled)
+        form.addRow("Debug menu", self._right(self._debug_menu))
 
         return tab
 
@@ -207,9 +207,8 @@ class SettingsDialog(QDialog):
 
         # Advanced.
         self._settings.log_level = self._log_level.currentText()
-        self._settings.profiler_enabled = self._profiler.isChecked()
         self._settings.device = self._device.currentText()
-        self._engine.enable_profiler(self._settings.profiler_enabled)
+        self._settings.debug_menu_enabled = self._debug_menu.isChecked()
         set_log_level(self._settings.log_level)
 
         super().accept()

@@ -42,6 +42,7 @@ class AppActions:
         self.settings = self._init_settings_action()
         self.show_log = self._init_show_log_action()
         self.show_preview = self._init_show_preview_action()
+        self.profiler = self._init_profiler_action()
         self.about = self._init_about_action()
         self.exit = self._init_exit_action()
         self.test_message = self._init_test_message_action()
@@ -108,6 +109,14 @@ class AppActions:
         action.triggered.connect(self._show_preview)
         return action
 
+    def _init_profiler_action(self) -> QAction:
+        # Checkable dev toggle: per-stage profiling (stats dump to the console).
+        action = QAction("Enable Profiler Output", self._window)
+        action.setCheckable(True)
+        action.setChecked(self._settings.profiler_enabled)
+        action.toggled.connect(self._on_profiler_toggled)
+        return action
+
     def _init_about_action(self) -> QAction:
         action = QAction("About HostileScanR...", self._window)
         action.triggered.connect(self._show_about)
@@ -161,6 +170,10 @@ class AppActions:
 
     def _on_minimize_toggled(self, checked: bool) -> None:
         self._settings.minimize_to_tray_on_close = checked
+
+    def _on_profiler_toggled(self, checked: bool) -> None:
+        self._settings.profiler_enabled = checked
+        self._engine.enable_profiler(checked)
 
     def _show_about(self) -> None:
         show_about(self._window)
@@ -335,3 +348,5 @@ class AppActions:
 
         dialog = SettingsDialog(self._settings, self._engine, self._window)
         dialog.exec()
+        # Reflect any change to the debug-menu toggle immediately.
+        self._window.apply_debug_visibility()

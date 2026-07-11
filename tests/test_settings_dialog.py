@@ -13,7 +13,6 @@ from hostile_scanner.scanner import ScannerEngine
 from hostile_scanner.scanner.resources import ResourceManager
 from hostile_scanner.ui import settings_dialog as settings_dialog_mod
 from hostile_scanner.ui.settings_dialog import SettingsDialog
-from hostile_scanner.utils.debug.profiler import Profiler
 
 
 class _NoWarn:
@@ -57,26 +56,24 @@ def test_general_tab_seeds_from_settings(qapp, tmp_path):
 
 def test_advanced_tab_persists_and_applies(qapp, tmp_path):
     settings = AppSettings()
-    settings.profiler_enabled = False
     settings.log_level = "INFO"
     settings.device = "auto"
+    settings.debug_menu_enabled = False
     engine = ScannerEngine(settings, manager=ResourceManager(root=tmp_path))
 
     dialog = SettingsDialog(settings, engine)
-    dialog._profiler.setChecked(True)
     dialog._log_level.setCurrentText("DEBUG")
     dialog._device.setCurrentText("cpu")
+    dialog._debug_menu.setChecked(True)
     try:
         dialog.accept()
 
-        assert settings.profiler_enabled is True
         assert settings.log_level == "DEBUG"
         assert settings.device == "cpu"
-        assert Profiler.is_enabled()
+        assert settings.debug_menu_enabled is True
         assert logging.getLogger("hostile_scanner").level == logging.DEBUG
     finally:
-        # Reset global profiler/log state so other tests aren't affected.
-        Profiler.enable(False)
+        # Reset global log state so other tests aren't affected.
         logging.getLogger("hostile_scanner").setLevel(logging.WARNING)
 
 

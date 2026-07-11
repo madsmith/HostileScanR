@@ -13,6 +13,7 @@ from hostile_scanner.config import AppSettings
 from hostile_scanner.scanner import ScannerEngine
 from hostile_scanner.scanner.resources import ResourceManager
 from hostile_scanner.ui.canvas_window import CanvasWindow
+from hostile_scanner.utils.debug.profiler import Profiler
 
 
 def _double_click(canvas: CanvasWindow, button: Qt.MouseButton = Qt.LeftButton) -> None:
@@ -43,6 +44,37 @@ def test_canvas_ignores_right_double_click(qapp):
 
     _double_click(canvas, Qt.RightButton)
     assert fired == []
+
+
+def test_debug_menu_visibility_follows_setting(qapp, tmp_path):
+    settings = AppSettings()
+    settings.debug_menu_enabled = False
+    engine = ScannerEngine(settings, manager=ResourceManager(root=tmp_path))
+    window = MainWindow(settings, engine)
+    actions = AppActions(QApplication.instance(), window, settings, engine)
+    window.install_menubar(actions)
+
+    # Hidden by default.
+    assert not window._debug_menu.menuAction().isVisible()
+
+    # Enabling and re-applying shows it.
+    settings.debug_menu_enabled = True
+    window.apply_debug_visibility()
+    assert window._debug_menu.menuAction().isVisible()
+
+
+def test_profiler_action_toggles_setting_and_engine(qapp, tmp_path):
+    settings = AppSettings()
+    settings.profiler_enabled = False
+    engine = ScannerEngine(settings, manager=ResourceManager(root=tmp_path))
+    window = MainWindow(settings, engine)
+    actions = AppActions(QApplication.instance(), window, settings, engine)
+    try:
+        actions.profiler.setChecked(True)
+        assert settings.profiler_enabled is True
+        assert Profiler.is_enabled()
+    finally:
+        Profiler.enable(False)  # reset global state
 
 
 def test_close_hides_to_tray_but_prepare_quit_accepts(qapp, tmp_path):
