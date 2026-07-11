@@ -108,13 +108,6 @@ class _ScanLoop(QThread):
         self._display = display
         self._fps = fps
         self._confidence = confidence
-        # Snapshot the training-capture config (read here on the UI thread; the
-        # worker then reads plain fields rather than QSettings each frame). Live
-        # changes take effect on the next scan start.
-        self._save_digits = settings.save_digits
-        self._save_frames = settings.save_frames
-        self._save_dir = settings.save_dir
-        self._capture_interval = settings.capture_interval
         self.frame_count = 0
 
     def set_fps(self, fps: float) -> None:
@@ -203,13 +196,14 @@ class _ScanLoop(QThread):
 
     def _maybe_save_crop(self, obj_id: int, crop) -> None:
         # Save a digit crop for the reader dataset, rate-limited per object by the
-        # capture interval so we sample rather than flood.
-        if not (self._save_digits and self._save_dir):
+        # capture interval so we sample rather than flood. Settings are read live,
+        # so toggling saving or changing the directory applies to the next save.
+        if not (self._settings.save_digits and self._settings.digit_save_dir):
             return
         last_saved = self._tracker.get_metadata(obj_id, "time_saved") or 0
-        if time.time() - last_saved < self._capture_interval:
+        if time.time() - last_saved < self._settings.capture_interval:
             return
-        save_crop(self._save_dir, crop, obj_id)
+        save_crop(self._settings.digit_save_dir, crop, obj_id)
         self._tracker.set_metadata(obj_id, "time_saved", time.time())
 
     def _log_new_detections(self, frame) -> None:
@@ -224,8 +218,9 @@ class _ScanLoop(QThread):
             self._tracker.set_metadata(detection.id, "time_processed", time.time())
 
         # Save the whole frame once per new-detection event (detector dataset).
-        if new_detections and self._save_frames and self._save_dir:
-            save_frame(self._save_dir, frame)
+        # Settings are read live so toggling/redirecting applies to the next save.
+        if new_detections and self._settings.save_frames and self._settings.frame_save_dir:
+            save_frame(self._settings.frame_save_dir, frame)
 
     def _pace(self, tick_start: float) -> None:
         deadline = tick_start + 1.0 / max(0.1, self._fps)

@@ -84,30 +84,37 @@ def test_capture_tab_persists(qapp, tmp_path):
     settings = AppSettings()
     settings.save_digits = False
     settings.save_frames = False
-    settings.save_dir = ""
+    settings.frame_save_dir = ""
+    settings.digit_save_dir = ""
     settings.capture_interval = 3.0
     engine = ScannerEngine(settings, manager=ResourceManager(root=tmp_path))
 
+    frame_dir = str(tmp_path / "frames")
+    digit_dir = str(tmp_path / "digits")
     dialog = SettingsDialog(settings, engine)
+    dialog._save_frames_cb.setChecked(True)
+    dialog._frame_dir_edit.setText(frame_dir)
     dialog._save_digits_cb.setChecked(True)
-    dialog._save_dir_edit.setText(str(tmp_path))
+    dialog._digit_dir_edit.setText(digit_dir)
     dialog._capture_interval.setValue(5.0)
     dialog.accept()
 
+    assert settings.save_frames is True
+    assert settings.frame_save_dir == frame_dir
     assert settings.save_digits is True
-    assert settings.save_dir == str(tmp_path)
+    assert settings.digit_save_dir == digit_dir
     assert settings.capture_interval == pytest.approx(5.0)
 
 
-def test_capture_tab_requires_directory(qapp, tmp_path, monkeypatch):
+def test_capture_tab_requires_directory_per_mode(qapp, tmp_path, monkeypatch):
     settings = AppSettings()
     settings.save_digits = False
-    settings.save_dir = ""
+    settings.digit_save_dir = ""
     engine = ScannerEngine(settings, manager=ResourceManager(root=tmp_path))
 
     dialog = SettingsDialog(settings, engine)
     dialog._save_digits_cb.setChecked(True)
-    dialog._save_dir_edit.setText("")  # no directory
+    dialog._digit_dir_edit.setText("")  # no directory
     monkeypatch.setattr(settings_dialog_mod, "QMessageBox", _NoWarn)
 
     dialog.accept()  # should be blocked

@@ -1,8 +1,8 @@
 """Save training captures to disk.
 
-Two dataset modes:
-  * digit crops (reader dataset) -> <save_dir>/digits/
-  * full frames on new detections (detector dataset) -> <save_dir>/frames/
+Two dataset modes, each with its own directory:
+  * digit crops (reader dataset)
+  * full frames on new detections (detector dataset)
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ def _timestamp() -> str:
 
 
 def save_crop(save_dir: str, crop: np.ndarray, obj_id: int) -> None:
-    """Write a digit-reader crop under <save_dir>/digits/."""
-    out_dir = Path(save_dir) / "digits"
+    """Write a digit-reader crop into ``save_dir``."""
+    out_dir = Path(save_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{_timestamp()}_{obj_id}.png"
     if not cv2.imwrite(str(path), crop):
@@ -31,8 +31,8 @@ def save_crop(save_dir: str, crop: np.ndarray, obj_id: int) -> None:
 
 
 def save_frame(save_dir: str, frame: np.ndarray) -> None:
-    """Write a full capture frame under <save_dir>/frames/."""
-    out_dir = Path(save_dir) / "frames"
+    """Write a full capture frame into ``save_dir``."""
+    out_dir = Path(save_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{_timestamp()}.png"
     if not cv2.imwrite(str(path), frame):

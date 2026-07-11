@@ -28,7 +28,8 @@ class FakeSettings:
     profiler_enabled = False
     save_digits = False
     save_frames = False
-    save_dir = ""
+    frame_save_dir = ""
+    digit_save_dir = ""
     capture_interval = 3.0
 
 
@@ -381,7 +382,8 @@ def _save_settings(tmp_path, *, save_digits=False, save_frames=False, capture_in
     settings = FakeSettings()
     settings.save_digits = save_digits
     settings.save_frames = save_frames
-    settings.save_dir = str(tmp_path)
+    settings.digit_save_dir = str(tmp_path / "digits")
+    settings.frame_save_dir = str(tmp_path / "frames")
     settings.capture_interval = capture_interval
     return settings
 
@@ -420,6 +422,27 @@ def test_saving_off_writes_nothing(qapp, tmp_path):
     loop._process_ping_scans([_tracked("Ping - Scan")], _blank_frame())
 
     assert not (tmp_path / "digits").exists()
+
+
+def test_save_toggle_applies_live_without_restart(qapp, tmp_path):
+    settings = _save_settings(tmp_path)  # digits off, dir set
+    loop = _ScanLoop(
+        settings=settings,
+        detector=None,
+        reader=RecordingReader(("1,234", 0.9)),
+        tracker=ObjectTracker(),
+        analyzer=RecordingAnalyzer(object()),
+        display=RecordingDisplay(),
+        fps=4.0,
+        confidence=0.5,
+    )
+
+    loop._process_ping_scans([_tracked("Ping - Scan")], _blank_frame())
+    assert not (tmp_path / "digits").exists()  # off -> nothing saved
+
+    settings.save_digits = True  # flip live, mid-scan
+    loop._process_ping_scans([_tracked("Ping - Scan")], _blank_frame())
+    assert len(list((tmp_path / "digits").glob("*.png"))) == 1  # next save honors it
 
 
 def test_log_new_detections_saves_frame(qapp, tmp_path):

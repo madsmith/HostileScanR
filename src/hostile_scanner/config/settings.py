@@ -28,7 +28,8 @@ class AppSettings:
     _LOG_LEVEL = "dev/log_level"
     _SAVE_DIGITS = "capture/save_digits"
     _SAVE_FRAMES = "capture/save_frames"
-    _SAVE_DIR = "capture/save_dir"
+    _FRAME_SAVE_DIR = "capture/frame_save_dir"
+    _DIGIT_SAVE_DIR = "capture/digit_save_dir"
     _CAPTURE_INTERVAL = "capture/interval"
 
     def __init__(self) -> None:
@@ -139,13 +140,23 @@ class AppSettings:
         self._settings.sync()
 
     @property
-    def save_dir(self) -> str:
-        """Directory for saved captures. Empty until the user picks one."""
-        return str(self._settings.value(self._SAVE_DIR, "", type=str))
+    def frame_save_dir(self) -> str:
+        """Directory for saved full frames. Empty until the user picks one."""
+        return str(self._settings.value(self._FRAME_SAVE_DIR, "", type=str))
 
-    @save_dir.setter
-    def save_dir(self, value: str) -> None:
-        self._settings.setValue(self._SAVE_DIR, str(value))
+    @frame_save_dir.setter
+    def frame_save_dir(self, value: str) -> None:
+        self._settings.setValue(self._FRAME_SAVE_DIR, str(value))
+        self._settings.sync()
+
+    @property
+    def digit_save_dir(self) -> str:
+        """Directory for saved digit crops. Empty until the user picks one."""
+        return str(self._settings.value(self._DIGIT_SAVE_DIR, "", type=str))
+
+    @digit_save_dir.setter
+    def digit_save_dir(self, value: str) -> None:
+        self._settings.setValue(self._DIGIT_SAVE_DIR, str(value))
         self._settings.sync()
 
     @property
