@@ -115,7 +115,7 @@ class AppActions:
 
     def _init_exit_action(self) -> QAction:
         action = QAction("Exit", self._window)
-        action.triggered.connect(self._app.quit)
+        action.triggered.connect(self._exit_app)
         return action
 
     def _init_test_message_action(self) -> QAction:
@@ -164,6 +164,15 @@ class AppActions:
 
     def _show_about(self) -> None:
         show_about(self._window)
+
+    def _exit_app(self) -> None:
+        # Tell the main window this is a real quit (so its close is accepted, not
+        # minimized to tray), close the auxiliary windows, then quit.
+        self._window.prepare_quit()
+        for window in (self._log_window, self._preview_window):
+            if window is not None:
+                window.close()
+        self._app.quit()
 
     def _show_log(self) -> None:
         # Lazy import: the window lives in ui/, and importing it at module load

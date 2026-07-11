@@ -50,8 +50,16 @@ class MainWindow(QMainWindow):
         # Bottom status/progress toast, overlaid on the canvas.
         self.status_toast = StatusToast(self._canvas)
 
+        # Set when the app is intentionally quitting, so closeEvent accepts the
+        # close instead of minimizing to tray (which would veto the quit).
+        self._quitting = False
+
         # Start/stop the logo animation as scanning state changes.
         engine.running_changed.connect(self._update_animation)
+
+    def prepare_quit(self) -> None:
+        """Signal that the app is quitting; the next close will not hide to tray."""
+        self._quitting = True
 
     def install_menubar(self, actions: "AppActions") -> None:
         """Build the window menu bar from the shared application actions."""
@@ -124,6 +132,11 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Hide to tray, or quit, depending on the minimize-on-close preference."""
+        # An explicit quit (tray Exit) must always accept the close; otherwise the
+        # minimize-to-tray ignore() can veto the quit and leave the app running.
+        if self._quitting:
+            event.accept()
+            return
         if self._settings.minimize_to_tray_on_close:
             event.ignore()
             self.hide()

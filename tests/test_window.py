@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QCloseEvent, QMouseEvent
 from PySide6.QtWidgets import QApplication
 
 from hostile_scanner.actions import AppActions
@@ -43,6 +43,24 @@ def test_canvas_ignores_right_double_click(qapp):
 
     _double_click(canvas, Qt.RightButton)
     assert fired == []
+
+
+def test_close_hides_to_tray_but_prepare_quit_accepts(qapp, tmp_path):
+    settings = AppSettings()
+    settings.minimize_to_tray_on_close = True
+    engine = ScannerEngine(settings, manager=ResourceManager(root=tmp_path))
+    window = MainWindow(settings, engine)
+
+    # Normal close with minimize-to-tray on: ignored (hidden), not accepted.
+    event = QCloseEvent()
+    window.closeEvent(event)
+    assert not event.isAccepted()
+
+    # After prepare_quit(): the close is accepted so the quit isn't vetoed.
+    window.prepare_quit()
+    event2 = QCloseEvent()
+    window.closeEvent(event2)
+    assert event2.isAccepted()
 
 
 def test_double_click_toggles_scanning_action(qapp, monkeypatch, tmp_path):
