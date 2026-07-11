@@ -74,20 +74,25 @@ class MainWindow(QMainWindow):
         # same checkable action as the menu (so state stays in sync).
         self._canvas.doubleClicked.connect(actions.scanning.toggle)
 
-        test_menu = bar.addMenu("Test")
-        test_menu.addAction(actions.test_message)
-        test_menu.addAction(actions.test_download)
-        test_menu.addAction(actions.test_failure)
-        test_menu.addSeparator()
-        test_menu.addAction(actions.test_fail_load)
-        test_menu.addSeparator()
+        help_menu = bar.addMenu("Help")
 
-        display_test_menu = test_menu.addMenu("Display Test")
+        debug_menu = help_menu.addMenu("Debug")
+        debug_menu.addAction(actions.show_log)
+        debug_menu.addAction(actions.show_preview)
+        debug_menu.addSeparator()
+
+        sim_menu = debug_menu.addMenu("Simulation")
+        sim_menu.addAction(actions.test_message)
+        sim_menu.addAction(actions.test_download)
+        sim_menu.addAction(actions.test_failure)
+        sim_menu.addSeparator()
+        sim_menu.addAction(actions.test_fail_load)
+        sim_menu.addSeparator()
+
+        display_test_menu = sim_menu.addMenu("Display Test")
         display_test_menu.addAction(actions.test_display_single)
         display_test_menu.addAction(actions.test_display_composite)
 
-        help_menu = bar.addMenu("Help")
-        help_menu.addAction(actions.show_log)
         help_menu.addSeparator()
         help_menu.addAction(actions.about)
 
@@ -97,9 +102,10 @@ class MainWindow(QMainWindow):
             file_menu,
             prefs_menu,
             scanner_menu,
-            test_menu,
-            display_test_menu,
             help_menu,
+            debug_menu,
+            sim_menu,
+            display_test_menu,
         ]
 
     def changeEvent(self, event: QEvent) -> None:

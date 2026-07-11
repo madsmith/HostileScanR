@@ -41,6 +41,7 @@ class AppActions:
         self.configure_displays = self._init_configure_displays_action()
         self.settings = self._init_settings_action()
         self.show_log = self._init_show_log_action()
+        self.show_preview = self._init_show_preview_action()
         self.about = self._init_about_action()
         self.exit = self._init_exit_action()
         self.test_message = self._init_test_message_action()
@@ -99,6 +100,11 @@ class AppActions:
     def _init_show_log_action(self) -> QAction:
         action = QAction("Show Log", self._window)
         action.triggered.connect(self._show_log)
+        return action
+
+    def _init_show_preview_action(self) -> QAction:
+        action = QAction("Show Preview", self._window)
+        action.triggered.connect(self._show_preview)
         return action
 
     def _init_about_action(self) -> QAction:
@@ -170,6 +176,10 @@ class AppActions:
         self._log_window.show()
         self._log_window.raise_()
         self._log_window.activateWindow()
+
+    def _show_preview(self) -> None:
+        # TODO: open the capture-preview window (ported next). Placeholder for now.
+        self._window.status_toast.show_message("Preview is not yet available.")
 
     # ===== test/dev status-toast handlers =====
     def _test_message(self) -> None:
