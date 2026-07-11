@@ -195,7 +195,7 @@ class AppActions:
         from hostile_scanner.utils.logbus import get_log_bus
 
         if self._log_window is None:
-            self._log_window = LogWindow(get_log_bus())
+            self._log_window = LogWindow(get_log_bus(), self._settings)
         self._log_window.show()
         self._log_window.raise_()
         self._log_window.activateWindow()

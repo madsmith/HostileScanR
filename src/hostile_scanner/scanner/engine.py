@@ -16,6 +16,7 @@ TODO: results will be marshalled back to the UI thread via a queued signal
 
 from __future__ import annotations
 
+import io
 import logging
 import re
 import time
@@ -149,7 +150,7 @@ class _ScanLoop(QThread):
                 self.frame_count += 1
 
             if Profiler.is_enabled() and RateLimiters.get_limiter("profile_dump").check():
-                Profiler.dump()
+                self._dump_profile()
 
             with Profiler("process_frame"):
                 detections = self._detector.detect(frame, self._confidence)
@@ -237,6 +238,13 @@ class _ScanLoop(QThread):
         # Settings are read live so toggling/redirecting applies to the next save.
         if new_detections and self._settings.save_frames and self._settings.frame_save_dir:
             save_frame(self._settings.frame_save_dir, frame)
+
+    def _dump_profile(self) -> None:
+        # Route the profiler table through logging (not stdout) so it lands in the
+        # Log window and respects the app log level.
+        buffer = io.StringIO()
+        Profiler.dump(file=buffer)
+        logger.info("Profiler stats:\n%s", buffer.getvalue().rstrip())
 
     def _pace(self, tick_start: float) -> None:
         deadline = tick_start + 1.0 / max(0.1, self._fps)

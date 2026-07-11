@@ -186,6 +186,6 @@ class Profiler:
         for name, st in items:
             avg = st.average()
             print(
-                f"{name:30}  {st.count:8d}  {st.total_sec:10.3f}s  {avg:10.3f}s  {st.min_sec:10.3f}s  {st.max_sec:10.3f}s",
+                f"{name:30}  {st.count:8d}  {st.total_sec*1000:10.3f}ms  {avg*1000:10.3f}ms  {st.min_sec*1000:10.3f}ms  {st.max_sec*1000:10.3f}ms",
                 file=out,
             )

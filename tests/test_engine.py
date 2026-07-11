@@ -548,6 +548,23 @@ def test_process_frame_no_preview_when_disabled(qapp, manager):
     assert payloads == []
 
 
+def test_dump_profile_logs_stats_not_stdout(qapp, manager, caplog):
+    from hostile_scanner.utils.debug.profiler import Profiler
+
+    eng = make_engine(manager)
+    loop = make_loop(eng)
+    Profiler.enable(True)
+    try:
+        with Profiler("section"):
+            pass
+        with caplog.at_level(logging.INFO, logger="hostile_scanner.scanner.engine"):
+            loop._dump_profile()
+        assert any("Profiler stats" in r.message for r in caplog.records)
+    finally:
+        Profiler.enable(False)
+        Profiler.reset()
+
+
 def test_set_preview_enabled_forwards_to_loop(qapp, manager, fake_camera):
     _install_models(manager, "scanner", "digit_reader")
     eng = make_engine(manager)
