@@ -63,6 +63,10 @@ def main() -> int:
     parse_args()
 
     app = QApplication(sys.argv)
+    # Use the Fusion style: it renders controls itself with no native hover
+    # transition animations, which avoids the ~1px edge-clip flicker seen with the
+    # Windows Vista style's animated hover on spinboxes/checkboxes.
+    app.setStyle("Fusion")
     # Organization + application names locate the QSettings store (registry on
     # Windows); set before constructing AppSettings.
     app.setOrganizationName("Bitforged")
