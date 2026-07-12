@@ -110,6 +110,9 @@ class ResourceUpdater(QThread):
         digest = hashlib.sha512()
         received = 0
 
+        logger.info(
+            "Downloading %s v%s from %s", name, entry.get("version", "?"), url
+        )
         try:
             request = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
             with urllib.request.urlopen(request, timeout=_TIMEOUT) as response, open(partial, "wb") as handle:
@@ -127,11 +130,17 @@ class ResourceUpdater(QThread):
                     self.progress.emit(label, received, total)
         except Exception as exc:  # noqa: BLE001 - report any download failure
             partial.unlink(missing_ok=True)
+            logger.error("Download failed for %s (%s): %s", name, url, exc)
             self.failed.emit(f"Download failed for {friendly}: {exc}")
             return False
 
         if digest.hexdigest() != entry.get("sha512"):
             partial.unlink(missing_ok=True)
+            logger.error(
+                "Checksum mismatch for %s (%s); discarded. "
+                "received %d bytes (expected %d), sha512 %s (expected %s)",
+                name, url, received, total, digest.hexdigest(), entry.get("sha512"),
+            )
             self.failed.emit(f"Checksum mismatch for {friendly}; discarded.")
             return False
 
@@ -139,8 +148,11 @@ class ResourceUpdater(QThread):
             partial.replace(dest)  # atomic move into place
         except OSError as exc:
             partial.unlink(missing_ok=True)
+            logger.error("Could not install %s to %s: %s", name, dest, exc)
             self.failed.emit(f"Could not install {friendly}: {exc}")
             return False
+
+        logger.debug("Downloaded %s (%d bytes) -> %s", name, received, dest)
 
         installed[name] = {
             "version": entry["version"],
