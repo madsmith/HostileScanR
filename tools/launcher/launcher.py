@@ -40,6 +40,11 @@ _WHEEL_GLOB = "*.whl"
 # Don't pop a console window for child processes under the windowed launcher.
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
+# A fresh install ends up ~7.5 GB on disk (venv + uv cache + python). The
+# progress bar tracks runtime-dir growth toward this nominal target, capped at
+# 99% until setup actually finishes.
+_TARGET_INSTALL_BYTES = int(7.5 * 1024**3)
+
 
 # ===== locations =====
 def bundle_dir() -> Path:
@@ -74,6 +79,27 @@ def _venv_pythonw(runtime: Path) -> Path:
 
 def _marker(runtime: Path) -> Path:
     return runtime / "setup.json"
+
+
+def _dir_size(path: Path) -> int:
+    """Total bytes under path; tolerant of files appearing/vanishing mid-scan."""
+    total = 0
+    stack = [str(path)]
+    while stack:
+        current = stack.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(entry.path)
+                        elif entry.is_file(follow_symlinks=False):
+                            total += entry.stat(follow_symlinks=False).st_size
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return total
 
 
 # ===== setup =====
@@ -187,14 +213,31 @@ def _run_setup_with_ui(runtime: Path, wheel: Path) -> bool:
 
     status_var = tk.StringVar(value="Starting...")
     ttk.Label(frame, textvariable=status_var).grid(row=1, column=0, sticky="w")
-    bar = ttk.Progressbar(frame, mode="indeterminate", length=380)
+    bar = ttk.Progressbar(frame, mode="determinate", maximum=100, length=380)
     bar.grid(row=2, column=0, pady=(8, 0))
-    bar.start(12)
+    size_var = tk.StringVar(value="")
+    ttk.Label(frame, textvariable=size_var).grid(row=3, column=0, sticky="e")
 
     result: dict = {"ok": False, "error": None}
+    done = threading.Event()
 
     def status(text: str) -> None:
         root.after(0, status_var.set, text)
+
+    def poll_size() -> None:
+        # Progress = installed bytes vs the nominal full-install size. The dir
+        # is rescanned each tick; the walk itself throttles the poll rate.
+        target_gb = _TARGET_INSTALL_BYTES / 1024**3
+        while not done.wait(1.0):
+            size = _dir_size(runtime)
+            pct = min(size / _TARGET_INSTALL_BYTES * 100, 99.0)
+            text = f"{size / 1024**3:.1f} of ~{target_gb:.1f} GB"
+            try:
+                root.after(
+                    0, lambda p=pct, t=text: (bar.configure(value=p), size_var.set(t))
+                )
+            except RuntimeError:  # window already destroyed
+                return
 
     def worker() -> None:
         try:
@@ -203,9 +246,11 @@ def _run_setup_with_ui(runtime: Path, wheel: Path) -> bool:
         except Exception as exc:  # noqa: BLE001 - report any failure to the user
             result["error"] = f"{exc}\n\n{traceback.format_exc()}"
         finally:
+            done.set()
             root.after(0, root.destroy)
 
     threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=poll_size, daemon=True).start()
     root.mainloop()
 
     if not result["ok"]:
