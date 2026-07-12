@@ -1,6 +1,6 @@
 [project]
 name = "HostileScanR"
-version = "0.1.0"
+version = "1.0.0"
 description = "Star Citizen active scanner — GUI companion"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -10,7 +10,7 @@ authors = [
 ]
 keywords = ["star-citizen", "scanner", "gaming", "companion"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: End Users/Desktop",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
