@@ -206,7 +206,7 @@ def _run_setup_with_ui(runtime: Path, wheel: Path) -> bool:
         frame,
         text=(
             "Setting up HostileScanR (first run).\n"
-            "This downloads several hundred MB - a few GB and can take a while."
+            "This downloads approximately 7.5 GB of dependencies and can take a while."
         ),
         justify="left",
     ).grid(row=0, column=0, sticky="w", pady=(0, 12))
