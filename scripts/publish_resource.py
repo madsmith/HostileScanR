@@ -10,13 +10,18 @@ into it at
 (creating it if absent). By default the published version is made the "current"
 version for its type.
 
+The special type "version" publishes no artifact: it records the given
+application version in the manifest's top-level "app" block, which clients use
+to suggest an app update.
+
 Usage:
-    python scripts/publish_resource.py <type> <version> <file> [options]
+    python scripts/publish_resource.py <type> <version> [file] [options]
 
 Examples:
     python scripts/publish_resource.py scanner 1.0.0 ~/scanner.pt
     python scripts/publish_resource.py digit_reader 1.1.0 ./digit_reader.pt
     python scripts/publish_resource.py ping_analyzer 2 ./ping_analyzer.yaml
+    python scripts/publish_resource.py version 1.0.1
 """
 
 from __future__ import annotations
@@ -82,9 +87,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Publish a resource artifact and update the resource manifest.",
     )
-    parser.add_argument("type", help="Resource type, e.g. 'scanner' or 'ping_analyzer'.")
+    parser.add_argument(
+        "type",
+        help="Resource type, e.g. 'scanner' or 'ping_analyzer'; 'version' publishes the app version.",
+    )
     parser.add_argument("version", help="Resource version, e.g. '1.0.0'.")
-    parser.add_argument("file", type=Path, help="Path to the resource file to publish.")
+    parser.add_argument(
+        "file",
+        type=Path,
+        nargs="?",
+        default=None,
+        help="Path to the resource file to publish (omitted for type 'version').",
+    )
     parser.add_argument(
         "--repo",
         type=Path,
@@ -128,7 +142,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
-    src: Path = args.file
+    if args.type == "version":
+        return publish_app_version(args)
+
+    src: Path | None = args.file
+    if src is None:
+        print(f"error: a resource file is required for type '{args.type}'", file=sys.stderr)
+        return 1
     if not src.is_file():
         print(f"error: file not found: {src}", file=sys.stderr)
         return 1
@@ -203,6 +223,31 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  sha512:   {digest}")
     print(f"  size:     {size} bytes")
     print(f"  url:      {base}/{rel_path}")
+    print(f"  manifest: {manifest_path}")
+    return 0
+
+
+def publish_app_version(args: argparse.Namespace) -> int:
+    """Record the application version in the manifest's top-level 'app' block."""
+    if args.file is not None:
+        print("error: type 'version' takes no file argument", file=sys.stderr)
+        return 1
+
+    manifest_path = args.repo / "manifest.json"
+    manifest = load_manifest(manifest_path, args.base_url)
+    manifest.setdefault("manifest_version", MANIFEST_VERSION)
+    manifest.setdefault("base_url", args.base_url)
+    manifest["generated_at"] = utc_now_iso()
+    manifest["app"] = {"current": args.version, "released_at": utc_now_iso()}
+
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    with manifest_path.open("w", encoding="utf-8") as handle:
+        json.dump(manifest, handle, indent=2)
+        handle.write("\n")
+
+    _maybe_validate(manifest)
+
+    print(f"Published app version {args.version}")
     print(f"  manifest: {manifest_path}")
     return 0
 

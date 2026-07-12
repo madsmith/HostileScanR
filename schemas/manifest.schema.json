@@ -22,6 +22,7 @@
       "format": "uri",
       "description": "Base URL each resource version's 'path' is resolved against."
     },
+    "app": { "$ref": "#/$defs/app" },
     "resources": {
       "type": "object",
       "minProperties": 1,
@@ -30,6 +31,23 @@
     }
   },
   "$defs": {
+    "app": {
+      "type": "object",
+      "required": ["current", "released_at"],
+      "additionalProperties": false,
+      "description": "Latest published application version; clients compare against their own version to suggest updates.",
+      "properties": {
+        "current": {
+          "type": "string",
+          "description": "Latest published application version, e.g. '1.0.1'."
+        },
+        "released_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "UTC timestamp this app version was published (ISO 8601)."
+        }
+      }
+    },
     "resource": {
       "type": "object",
       "required": ["current", "versions"],

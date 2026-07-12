@@ -23,6 +23,7 @@ from PySide6.QtCore import QThread, Signal
 
 from hostile_scanner import __version__
 from hostile_scanner.scanner.resources import ResourceManager, resource_manager
+from hostile_scanner.utils.versions import VersionTuple
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,7 @@ class ResourceUpdater(QThread):
     progress = Signal(str, int, int)  # label, received bytes, total bytes
     failed = Signal(str)             # failure reason (pinned)
     completed = Signal(bool)         # True: up-to-date/updated; False: aborted
+    update_available = Signal(str)   # newer app version advertised by the manifest
 
     def __init__(self, manager: ResourceManager | None = None, parent=None) -> None:
         super().__init__(parent)
@@ -61,6 +63,8 @@ class ResourceUpdater(QThread):
             self.failed.emit(f"Could not check for updates: {exc}")
             self.completed.emit(False)
             return
+
+        self._check_app_version(manifest)
 
         installed = manager.load_installed()
         pending = []
@@ -91,6 +95,18 @@ class ResourceUpdater(QThread):
         logger.info("Resource download complete")
         self.status.emit("Download complete.")
         self.completed.emit(True)
+
+    def _check_app_version(self, manifest: dict) -> None:
+        """Emit update_available if the manifest advertises a newer app version."""
+        app = manifest.get("app")
+        remote_raw = app.get("current") if isinstance(app, dict) else None
+        remote = VersionTuple.parse(remote_raw)
+        local = VersionTuple.parse(__version__)
+        if remote is not None and local is not None and remote > local:
+            logger.info(
+                "Update available: HostileScanR %s (running %s)", remote_raw, __version__
+            )
+            self.update_available.emit(str(remote_raw))
 
     def _fetch_manifest(self) -> dict:
         request = urllib.request.Request(

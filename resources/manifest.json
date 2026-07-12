@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "generated_at": "2026-07-09T17:53:26Z",
+  "generated_at": "2026-07-12T03:49:56Z",
   "base_url": "https://hostiletarget.bitforged.com/resources/",
   "resources": {
     "scanner": {
@@ -45,5 +45,9 @@
         }
       ]
     }
+  },
+  "app": {
+    "current": "1.0.0",
+    "released_at": "2026-07-12T03:49:56Z"
   }
 }

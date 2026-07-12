@@ -120,6 +120,11 @@ def main() -> int:
         lambda label, received, total: toast.show_progress(label, received, total or 1)
     )
     updater.failed.connect(lambda reason: toast.show_message(reason, error=True))
+    updater.update_available.connect(
+        lambda ver: toast.show_message(
+            f"HostileScanR {ver} is available (you have {__version__})"
+        )
+    )
 
     def _stop_updater() -> None:
         updater.requestInterruption()
