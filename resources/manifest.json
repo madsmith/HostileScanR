@@ -1,0 +1,49 @@
+{
+  "manifest_version": 1,
+  "generated_at": "2026-07-09T17:53:26Z",
+  "base_url": "https://hostiletarget.bitforged.com/resources/",
+  "resources": {
+    "scanner": {
+      "current": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "path": "models/scanner/1.0.0/6ee46a84d2d049b65972991ec154fafaa23326f85769dbe932445a7e108134391b3065a0a3bef9b91de0a28540cb98b6f0f50ea5cba3e817440d5b840a3473d9/scanner.pt",
+          "sha512": "6ee46a84d2d049b65972991ec154fafaa23326f85769dbe932445a7e108134391b3065a0a3bef9b91de0a28540cb98b6f0f50ea5cba3e817440d5b840a3473d9",
+          "size_bytes": 5739011,
+          "format": "ultralytics-yolo-obb",
+          "min_app_version": "0.1.0",
+          "released_at": "2026-07-09T06:15:00Z"
+        }
+      ]
+    },
+    "digit_reader": {
+      "current": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "path": "models/digit_reader/1.0.0/a1d342c2cdb17723af4e20d59fb8a4059650296a9a8b3db3d6a8200e5b0ef88afa36edc8728e0eb8ffcf043636dab8e5b22cf8f17275540475f051e1ae3bf2b1/digit_reader.pt",
+          "sha512": "a1d342c2cdb17723af4e20d59fb8a4059650296a9a8b3db3d6a8200e5b0ef88afa36edc8728e0eb8ffcf043636dab8e5b22cf8f17275540475f051e1ae3bf2b1",
+          "size_bytes": 21216549,
+          "format": "crnn-pt",
+          "min_app_version": "0.1.0",
+          "released_at": "2026-07-09T06:16:00Z"
+        }
+      ]
+    },
+    "ping_analyzer": {
+      "current": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "path": "config/ping_analyzer/1.0.0/6a485f39ec224d3fbd891b26e0e7cd1307bafde8e8fcbaf89be13f9bf318a5314f5081f4ac8027b7bcb2f6ba0f3007760d366eef9fefa386692b06ee0bcba0a3/ping_analyzer.yaml",
+          "sha512": "6a485f39ec224d3fbd891b26e0e7cd1307bafde8e8fcbaf89be13f9bf318a5314f5081f4ac8027b7bcb2f6ba0f3007760d366eef9fefa386692b06ee0bcba0a3",
+          "size_bytes": 3399,
+          "format": "ping-analyzer-yaml",
+          "min_app_version": "0.1.0",
+          "released_at": "2026-07-09T17:53:26Z"
+        }
+      ]
+    }
+  }
+}
